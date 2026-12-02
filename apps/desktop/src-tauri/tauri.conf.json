@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AI Game Maker",
+  "version": "0.1.0",
+  "identifier": "dev.aigm.studio",
+  "build": {
+    "beforeDevCommand": "pnpm --filter @aigm/studio dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "pnpm --filter @aigm/studio build",
+    "frontendDist": "../../studio/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AI Game Maker",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 680,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "DeveloperTool",
+    "shortDescription": "AI-powered game maker",
+    "longDescription": "AI Game Maker studio: visual novel, TCG, TRPG and RPG kits with AI-generated images, voice and BGM.",
+    "copyright": "Copyright \u00a9 2026 AI Game Maker",
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "externalBin": [
+      "binaries/aigm-gen"
+    ]
+  }
+}

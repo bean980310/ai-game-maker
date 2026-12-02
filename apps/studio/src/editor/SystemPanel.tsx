@@ -1,0 +1,480 @@
+import { SCHEMA_VERSION } from "@aigm/schema";
+import { isTauri, invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useState } from "react";
+import {
+  DEFAULT_GENERATION_SETTINGS,
+  generationHealth,
+  getGenerationSettings,
+  type GenerationSettings,
+  type HealthResponse,
+} from "../lib/generation";
+import { runHarness, type HarnessReport } from "../lib/harness";
+import { cancelJob, isAssetResult, isScriptResult, listJobs, type JobRecord } from "../lib/jobs";
+import { GenerationSettingsPanel } from "./GenerationSettingsPanel";
+
+type PingResponse = {
+  message: string;
+  appVersion: string;
+  os: string;
+  arch: string;
+  timestampMs: number;
+};
+
+type Result<T> =
+  | { state: "checking" }
+  | { state: "ok"; data: T }
+  | { state: "error"; error: string };
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function checkHealth(baseUrl: string, attempts = 8): Promise<HealthResponse> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      if (isTauri()) {
+        return await generationHealth();
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      try {
+        const response = await fetch(`${baseUrl}/health`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return (await response.json()) as HealthResponse;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts - 1) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 500);
+        });
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
+function StatusDot({ state }: { state: Result<unknown>["state"] }) {
+  return <span className={`dot dot-${state}`} aria-hidden="true" />;
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="detail-row">
+      <span className="detail-label">{label}</span>
+      <span className="detail-value">{value}</span>
+    </div>
+  );
+}
+
+function Metric({
+  label,
+  value,
+  tone,
+  title,
+}: {
+  label: string;
+  value: string;
+  tone?: "ok" | "bad";
+  title?: string;
+}) {
+  return (
+    <div className="metric" title={title}>
+      <span className="metric-label">{label}</span>
+      <strong className={tone ? `metric-value metric-${tone}` : "metric-value"}>{value}</strong>
+    </div>
+  );
+}
+
+function HarnessView({ report }: { report: HarnessReport }) {
+  return (
+    <>
+      <div className="metrics">
+        <Metric label="mode" value={report.mode} title={report.root ?? "in-memory"} />
+        <Metric label="files" value={String(report.storage.files)} />
+        <Metric label="bytes" value={report.storage.bytes.toLocaleString()} />
+        <Metric label="tick" value={String(report.kernel.tick)} />
+        <Metric label="seed" value={String(report.kernel.seed)} />
+        <Metric
+          label="replay"
+          value={report.kernel.match ? "match" : "mismatch"}
+          tone={report.kernel.match ? "ok" : "bad"}
+        />
+      </div>
+
+      <div className="lab-columns">
+        <div className="lab-panel">
+          <h4>
+            엔티티 <span className="count">{report.project.entities.length}</span>
+          </h4>
+          <ul className="entity-list">
+            {report.project.entities.map((entity) => (
+              <li key={entity.id} className="entity-chip">
+                <code>{entity.id}</code>
+                <span>{entity.name}</span>
+                <em>{entity.kind}</em>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="lab-panel">
+          <h4>
+            플로우 <span className="count">{report.project.flows.length}</span>
+          </h4>
+          <ul className="flow-list">
+            {report.project.flows.map((flow) => (
+              <li key={flow.id}>
+                <div className="flow-name">
+                  <strong>{flow.name}</strong>
+                  <code>{flow.id}</code>
+                </div>
+                <span className="flow-counts">
+                  {flow.nodes} nodes · {flow.edges} edges
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="resource-block">
+            <span>scene</span>
+            <code>{report.kernel.resources.scene ?? "—"}</code>
+            <span>advance</span>
+            <code>{report.kernel.resources.advance ?? "—"}</code>
+            <span>roll</span>
+            <code>{report.kernel.resources.roll ?? "—"}</code>
+          </div>
+        </div>
+
+        <div className="lab-panel lab-panel-wide">
+          <h4>run log</h4>
+          <div className="run-log">
+            {report.log.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <p className="hash-line">
+              world <code>{report.kernel.hash}</code>
+            </p>
+            <p className="hash-line">
+              replay <code>{report.kernel.replayHash}</code>
+            </p>
+            <p className="hash-line">
+              commands ext {report.kernel.external} / sys {report.kernel.system} · events{" "}
+              {report.kernel.events}
+            </p>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function JobsPanel() {
+  const [jobs, setJobs] = useState<JobRecord[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!isTauri()) return;
+    try {
+      setJobs(await listJobs(20));
+      setError(null);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    void load();
+    const timer = setInterval(() => void load(), 3000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const cancel = async (id: string) => {
+    try {
+      await cancelJob(id);
+      await load();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  };
+
+  return (
+    <section className="lab">
+      <div className="lab-head">
+        <div>
+          <span className="eyebrow">S4 jobs</span>
+          <h3>생성 작업 큐</h3>
+          <p>
+            Rust가 소유한 SQLite 큐입니다. Python mock provider 호출, 에셋 저장,
+            프롬프트 캐시를 3초마다 반영합니다.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="ghost-button"
+          onClick={() => void load()}
+          disabled={!isTauri()}
+        >
+          새로고침
+        </button>
+      </div>
+
+      {!isTauri() && (
+        <p className="card-note">잡 큐는 데스크탑 앱에서만 동작합니다.</p>
+      )}
+      {error && <p className="lab-error">{error}</p>}
+
+      <div className="jobs-table">
+        {jobs.length === 0 && isTauri() && (
+          <p className="card-note">
+            아직 작업이 없습니다. 엔티티 인스펙터에서 이미지를 생성해 보세요.
+          </p>
+        )}
+        {jobs.map((job) => {
+          const label = isScriptResult(job.result)
+            ? job.result.patch.summary
+            : isAssetResult(job.result)
+              ? job.result.logicalPath
+              : (job.error ?? job.id.slice(0, 8));
+          return (
+            <div key={job.id} className="job-row">
+              <span className={`job-status job-status-${job.status}`}>{job.status}</span>
+              <span className="job-kind">{job.kind}</span>
+              <span className="job-progress">{Math.round(job.progress * 100)}%</span>
+              <span className="job-result">{label}</span>
+              {(job.status === "queued" || job.status === "running") && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  title="작업 취소"
+                  onClick={() => void cancel(job.id)}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function SystemPanel() {
+  const [ping, setPing] = useState<Result<PingResponse>>({ state: "checking" });
+  const [health, setHealth] = useState<Result<HealthResponse>>({ state: "checking" });
+  const [harness, setHarness] = useState<Result<HarnessReport>>({ state: "checking" });
+  const [settings, setSettings] = useState<GenerationSettings | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isTauri()) {
+      setSettings(DEFAULT_GENERATION_SETTINGS);
+      return;
+    }
+    void getGenerationSettings()
+      .then((value) => {
+        if (!cancelled) setSettings(value);
+      })
+      .catch(() => {
+        if (!cancelled) setSettings(DEFAULT_GENERATION_SETTINGS);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const runChecks = useCallback(async (initial = false) => {
+    setPing({ state: "checking" });
+    setHealth({ state: "checking" });
+
+    if (!isTauri()) {
+      setPing({
+        state: "error",
+        error: "브라우저 모드입니다. Rust IPC는 `pnpm dev`의 데스크탑 앱에서만 동작합니다.",
+      });
+    } else {
+      try {
+        setPing({ state: "ok", data: await invoke<PingResponse>("ping", { name: "studio" }) });
+      } catch (error) {
+        setPing({ state: "error", error: errorMessage(error) });
+      }
+    }
+
+    try {
+      // The bundled Python sidecar can take a few seconds to extract on first
+      // launch, so the initial check retries longer than a manual refresh.
+      setHealth({
+        state: "ok",
+        data: await checkHealth(
+          settings?.baseUrl ?? DEFAULT_GENERATION_SETTINGS.baseUrl,
+          initial ? 40 : 8,
+        ),
+      });
+    } catch (error) {
+      setHealth({ state: "error", error: errorMessage(error) });
+    }
+  }, [settings?.baseUrl]);
+
+  const runS1 = useCallback(async () => {
+    setHarness({ state: "checking" });
+    try {
+      setHarness({ state: "ok", data: await runHarness() });
+    } catch (error) {
+      setHarness({ state: "error", error: errorMessage(error) });
+    }
+  }, []);
+
+  useEffect(() => {
+    void runChecks(true);
+  }, [runChecks]);
+
+  useEffect(() => {
+    void runS1();
+  }, [runS1]);
+
+  return (
+    <div className="system-panel">
+      <div className="system-actions">
+        <button
+          type="button"
+          className="ghost-button"
+          onClick={() => void runChecks()}
+        >
+          서비스 다시 확인
+        </button>
+      </div>
+      <section className="grid">
+        <article className="card">
+          <div className="card-head">
+            <StatusDot state={ping.state} />
+            <h3>Desktop shell</h3>
+            <span className="tag">Rust / Tauri 2</span>
+          </div>
+          {ping.state === "ok" ? (
+            <div className="details">
+              <DetailRow label="command" value="ping" />
+              <DetailRow label="reply" value={ping.data.message} />
+              <DetailRow label="app" value={`v${ping.data.appVersion}`} />
+              <DetailRow label="host" value={`${ping.data.os} ${ping.data.arch}`} />
+            </div>
+          ) : (
+            <p className="card-note">
+              {ping.state === "checking" ? "IPC 확인 중…" : ping.error}
+            </p>
+          )}
+        </article>
+
+        <article className="card">
+          <div className="card-head">
+            <StatusDot state={health.state} />
+            <h3>Generation service</h3>
+            <span className="tag">Python / uv</span>
+          </div>
+          {health.state === "ok" ? (
+            <div className="details">
+              <DetailRow label="service" value={health.data.service} />
+              <DetailRow label="version" value={health.data.version} />
+              <DetailRow label="python" value={health.data.python} />
+              <DetailRow label="uptime" value={`${health.data.uptimeS.toFixed(1)}s`} />
+              <DetailRow
+                label="endpoint"
+                value={settings?.baseUrl ?? DEFAULT_GENERATION_SETTINGS.baseUrl}
+              />
+            </div>
+          ) : (
+            <p className="card-note">
+              {health.state === "checking" ? (
+                "health 확인 중…"
+              ) : (
+                <>
+                  {health.error}
+                  <br />
+                  앱은 시작 시 번들된 사이드카를 자동 실행합니다.
+                  <br />
+                  개발 모드에서는 <code>pnpm gen:dev</code>를 사용하세요.
+                </>
+              )}
+            </p>
+          )}
+        </article>
+
+        <article className="card">
+          <div className="card-head">
+            <StatusDot state="ok" />
+            <h3>Project schema</h3>
+            <span className="tag">Zod</span>
+          </div>
+          <div className="details">
+            <DetailRow label="package" value="@aigm/schema" />
+            <DetailRow label="schemaVersion" value={String(SCHEMA_VERSION)} />
+            <DetailRow label="models" value="meta · entities · flows · assets" />
+            <DetailRow label="migrations" value="registry ready" />
+          </div>
+        </article>
+
+        <article className="card">
+          <div className="card-head">
+            <StatusDot state="ok" />
+            <h3>Deterministic kernel</h3>
+            <span className="tag">@aigm/engine</span>
+          </div>
+          <div className="details">
+            <DetailRow label="rng" value="mulberry32 (seeded)" />
+            <DetailRow label="loop" value="commands → systems → commands" />
+            <DetailRow label="replay" value="command log + snapshot" />
+            <DetailRow label="tests" value="13 kernel · 24 project" />
+            <DetailRow label="kit" value="vn 10 · tcg 11" />
+            <DetailRow label="kits" value="trpg 6 · rpg 7" />
+          </div>
+        </article>
+      </section>
+
+      {isTauri() ? (
+        <GenerationSettingsPanel
+          settings={settings}
+          onSaved={setSettings}
+          onHealthRetry={() => void runChecks()}
+        />
+      ) : (
+        <section className="settings-panel">
+          <p className="card-note">
+            AI 서비스 설정은 데스크탑 앱에서 변경할 수 있습니다.
+          </p>
+        </section>
+      )}
+
+      <section className="lab">
+        <div className="lab-head">
+          <div>
+            <span className="eyebrow">S1 harness</span>
+            <h3>프로젝트 → 파일 → 커널 리플레이</h3>
+            <p>
+              데모 프로젝트를 별도 디렉터리에 저장·로드한 뒤, 같은 커맨드 로그로 커널을
+              재실행하고 월드 해시가 일치하는지 확인합니다. 편집 중인 프로젝트는
+              건드리지 않습니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => void runS1()}
+            disabled={harness.state === "checking"}
+          >
+            {harness.state === "checking" ? "실행 중…" : "다시 실행"}
+          </button>
+        </div>
+
+        {harness.state === "error" && <p className="lab-error">{harness.error}</p>}
+        {harness.state === "ok" && <HarnessView report={harness.data} />}
+      </section>
+
+      <JobsPanel />
+    </div>
+  );
+}

@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@aigm/engine": ["../../packages/engine/src/index.ts"],
+      "@aigm/kit-rpg": ["../../packages/kit-rpg/src/index.ts"],
+      "@aigm/kit-tcg": ["../../packages/kit-tcg/src/index.ts"],
+      "@aigm/kit-trpg": ["../../packages/kit-trpg/src/index.ts"],
+      "@aigm/kit-vn": ["../../packages/kit-vn/src/index.ts"],
+      "@aigm/project": ["../../packages/project/src/index.ts"],
+      "@aigm/runtime-web": ["../../packages/runtime-web/src/index.ts"],
+      "@aigm/schema": ["../../packages/schema/src/index.ts"],
+      "@aigm/schema/migrations": ["../../packages/schema/src/migrations.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

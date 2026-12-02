@@ -1,0 +1,197 @@
+import { ProjectSchema, type Project } from "@aigm/schema";
+import { verifyReplay } from "@aigm/engine";
+import { describe, expect, it } from "vitest";
+import {
+  createVnRuntime,
+  getVnResource,
+  selectVnView,
+  type VnView,
+} from "../src";
+import { createDemoProject } from "@aigm/project";
+
+function start(project: Project, flowId?: string) {
+  const runtime = createVnRuntime(project, { seed: 9 });
+  runtime.kernel.enqueue({ type: "vn.start", payload: { flowId } });
+  runtime.kernel.step();
+  return runtime;
+}
+
+function dispatch(
+  runtime: ReturnType<typeof createVnRuntime>,
+  type: string,
+  payload?: unknown,
+): VnView {
+  runtime.kernel.enqueue({ type, payload });
+  runtime.kernel.step();
+  return selectVnView(runtime.kernel.state);
+}
+
+describe("kit-vn runtime", () => {
+  it("starts at the entry line with a resolved speaker and background", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"), "flow-intro");
+    const view = selectVnView(runtime.kernel.state);
+
+    expect(view.status).toBe("line");
+    expect(view.flowId).toBe("flow-intro");
+    expect(view.nodeId).toBe("n-1");
+    expect(view.speaker).toEqual({ id: "char-lina", name: "리나" });
+    expect(view.text).toContain("별빛");
+    expect(view.background?.color).toBe("#0f1720");
+    expect(view.sprites.map((sprite) => sprite.entityId)).toEqual(["char-lina", "char-noah"]);
+    expect(view.sprites[0]?.speaking).toBe(true);
+  });
+
+  it("advances through lines into a choice", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    dispatch(runtime, "vn.advance");
+    const view = dispatch(runtime, "vn.advance");
+
+    expect(view.status).toBe("choice");
+    expect(view.nodeId).toBe("n-3");
+    expect(view.prompt).toBe("편지를 어떻게 할까?");
+    expect(view.choices.map((choice) => choice.label)).toEqual(["뜯어본다", "보낸다"]);
+  });
+
+  it("branches on a choice and ends", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    dispatch(runtime, "vn.advance");
+    dispatch(runtime, "vn.advance");
+
+    const branched = dispatch(runtime, "vn.choose", { targetId: "n-5" });
+    expect(branched.status).toBe("line");
+    expect(branched.nodeId).toBe("n-5");
+    expect(branched.speaker).toEqual({ id: "char-noah", name: "노아" });
+
+    const ended = dispatch(runtime, "vn.advance");
+    expect(ended.status).toBe("ended");
+    expect(ended.nodeId).toBe("n-6");
+    expect(ended.history.at(-1)).toBe("n-6");
+  });
+
+  it("rejects a choice target that is not available", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    dispatch(runtime, "vn.advance");
+    dispatch(runtime, "vn.advance");
+    const before = selectVnView(runtime.kernel.state);
+
+    const after = dispatch(runtime, "vn.choose", { targetId: "n-1" });
+    expect(after).toEqual(before);
+    expect(runtime.kernel.eventLog.some((record) => record.event.type === "vn.invalidChoice"))
+      .toBe(true);
+  });
+
+  it("restarts the current flow", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    dispatch(runtime, "vn.advance");
+    dispatch(runtime, "vn.advance");
+    const view = dispatch(runtime, "vn.restart");
+
+    expect(view.status).toBe("line");
+    expect(view.nodeId).toBe("n-1");
+    expect(view.history).toEqual(["n-1"]);
+  });
+
+  it("replays a choice path deterministically", () => {
+    const project = createDemoProject("2026-01-01T00:00:00.000Z");
+    const runtime = createVnRuntime(project, { seed: 4 });
+    const initial = runtime.kernel.snapshot();
+
+    runtime.kernel.enqueue({ type: "vn.start", payload: { flowId: "flow-intro" } });
+    runtime.kernel.step();
+    dispatch(runtime, "vn.advance");
+    dispatch(runtime, "vn.advance");
+    dispatch(runtime, "vn.choose", { targetId: "n-4" });
+    dispatch(runtime, "vn.advance");
+
+    const verification = verifyReplay(
+      {
+        snapshot: initial,
+        commands: runtime.kernel.commandLog,
+        endTick: runtime.kernel.tick,
+      },
+      runtime.kernel.hash(),
+      { reducers: runtime.reducers },
+    );
+    expect(verification.ok).toBe(true);
+    expect(runtime.kernel.state.resources["kit.vn"]).toBeDefined();
+  });
+
+  it("applies transient bg/set nodes before a line", () => {
+    const project = createDemoProject("2026-01-01T00:00:00.000Z");
+    const flow = {
+      id: "flow-transient",
+      name: "transient",
+      entryNodeId: "t-bg",
+      nodes: [
+        { id: "t-bg", type: "bg", data: { background: "scene-rooftop" } },
+        { id: "t-set", type: "set", data: { key: "mood", value: "calm" } },
+        {
+          id: "t-line",
+          type: "line",
+          data: { speaker: "char-lina", text: "고요한 밤." },
+        },
+        { id: "t-end", type: "end", data: {} },
+      ],
+      edges: [
+        { id: "t-e1", from: "t-bg", to: "t-set" },
+        { id: "t-e2", from: "t-set", to: "t-line" },
+        { id: "t-e3", from: "t-line", to: "t-end" },
+      ],
+    };
+    const withFlow = ProjectSchema.parse({
+      ...project,
+      flows: [...project.flows, flow],
+    });
+
+    const runtime = start(withFlow, "flow-transient");
+    const view = selectVnView(runtime.kernel.state);
+    expect(view.status).toBe("line");
+    expect(view.text).toBe("고요한 밤.");
+    expect(view.nodeId).toBe("t-line");
+
+    const state = getVnResource(runtime.kernel.state).state;
+    expect(state.vars["mood"]).toBe("calm");
+    expect(state.backgroundId).toBe("scene-rooftop");
+  });
+
+  it("exposes image asset ids for backgrounds and sprites", () => {
+    const project = createDemoProject("2026-01-01T00:00:00.000Z");
+    const scene = project.entities.find((entity) => entity.id === "scene-rooftop");
+    const lina = project.entities.find((entity) => entity.id === "char-lina");
+    if (!scene || !lina) throw new Error("missing demo entity");
+    scene.components["vn.background"] = {
+      ...(scene.components["vn.background"] as object),
+      imageAssetId: "asset-bg-rooftop",
+    };
+    lina.components["vn.sprite"] = {
+      ...(lina.components["vn.sprite"] as object),
+      imageAssetId: "asset-lina-neutral",
+    };
+
+    const runtime = start(project);
+    const view = selectVnView(runtime.kernel.state);
+    expect(view.background?.imageAssetId).toBe("asset-bg-rooftop");
+    expect(
+      view.sprites.find((sprite) => sprite.entityId === "char-lina")?.imageAssetId,
+    ).toBe("asset-lina-neutral");
+  });
+
+  it("exposes the line voice asset id", () => {
+    const project = createDemoProject("2026-01-01T00:00:00.000Z");
+    const flow = project.flows.find((candidate) => candidate.id === "flow-intro");
+    const node = flow?.nodes.find((candidate) => candidate.id === "n-1");
+    if (!node) throw new Error("missing demo node");
+    node.data.voiceAssetId = "asset-voice-1";
+
+    const runtime = start(project);
+    const view = selectVnView(runtime.kernel.state);
+    expect(view.voiceAssetId).toBe("asset-voice-1");
+  });
+
+  it("ends with an error when the flow is missing", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"), "does-not-exist");
+    const view = selectVnView(runtime.kernel.state);
+    expect(view.status).toBe("ended");
+    expect(view.error).toMatch(/flow "does-not-exist" not found/);
+  });
+});

@@ -1,0 +1,974 @@
+import type { Asset, Entity, FlowNode, Project } from "@aigm/schema";
+import { useEffect, useState, type ReactNode } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { fetchAssetPreview, isAssetResult } from "../lib/jobs";
+import { nextAssetId } from "./assetIds";
+import {
+  normalizeColor,
+  readComponent,
+  stringField,
+} from "./entityComponents";
+import { GenerationPanel } from "./GenerationPanel";
+import { useGenerationJob } from "./useGenerationJob";
+import type { Selection } from "./useProjectEditor";
+
+interface InspectorProps {
+  project: Project;
+  selection: Selection;
+  projectRoot: string;
+  onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
+  onSelect: (selection: Selection) => void;
+  onAddLine: (flowId: string) => void;
+  onDeleteEntity: (id: string) => void;
+  onDeleteAsset: (id: string) => void;
+  onDeleteNode: (flowId: string, nodeId: string) => void;
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function TagsInput({
+  value,
+  onCommit,
+}: {
+  value: string[];
+  onCommit: (tags: string[]) => void;
+}) {
+  const [text, setText] = useState(value.join(", "));
+  useEffect(() => {
+    setText(value.join(", "));
+  }, [value]);
+  return (
+    <input
+      className="text-input"
+      value={text}
+      placeholder="tag, tag"
+      onChange={(event) => setText(event.target.value)}
+      onBlur={() =>
+        onCommit(
+          text
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+        )
+      }
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+export function Inspector({
+  project,
+  selection,
+  projectRoot,
+  onUpdate,
+  onSelect,
+  onAddLine,
+  onDeleteEntity,
+  onDeleteAsset,
+  onDeleteNode,
+}: InspectorProps) {
+  if (!selection) {
+    return (
+      <aside className="inspector" aria-label="인스펙터">
+        <p className="inspector-empty">
+          왼쪽 트리에서 장면, 캐릭터, 플로우 노드 또는 에셋을 선택하세요.
+        </p>
+      </aside>
+    );
+  }
+
+  if (selection.kind === "entity") {
+    const entity = project.entities.find((candidate) => candidate.id === selection.id);
+    if (!entity) {
+      return (
+        <aside className="inspector">
+          <p className="inspector-empty">선택한 엔티티를 찾을 수 없습니다.</p>
+        </aside>
+      );
+    }
+    return (
+      <EntityInspector
+        project={project}
+        entity={entity}
+        projectRoot={projectRoot}
+        onUpdate={onUpdate}
+        onDelete={() => {
+          if (window.confirm(`"${entity.name}" 엔티티를 삭제할까요?`)) onDeleteEntity(entity.id);
+        }}
+      />
+    );
+  }
+
+  if (selection.kind === "asset") {
+    const asset = project.assets.find((candidate) => candidate.id === selection.id);
+    if (!asset) {
+      return (
+        <aside className="inspector">
+          <p className="inspector-empty">선택한 에셋을 찾을 수 없습니다.</p>
+        </aside>
+      );
+    }
+    return (
+      <AssetInspector
+        asset={asset}
+        projectRoot={projectRoot}
+        onUpdate={onUpdate}
+        onDelete={() => {
+          if (window.confirm(`"${asset.id}" 에셋을 삭제할까요?`)) onDeleteAsset(asset.id);
+        }}
+      />
+    );
+  }
+
+  const flow = project.flows.find((candidate) => candidate.id === selection.id);
+  if (!flow) {
+    return (
+      <aside className="inspector">
+        <p className="inspector-empty">선택한 플로우를 찾을 수 없습니다.</p>
+      </aside>
+    );
+  }
+
+  if (!selection.nodeId) {
+    return (
+      <aside className="inspector" aria-label="플로우 인스펙터">
+        <div className="inspector-inner">
+          <div className="inspector-kicker">FLOW</div>
+          <div className="inspector-heading">
+            <h3>{flow.name}</h3>
+            <code>{flow.id}</code>
+          </div>
+          <Field label="노드 수">
+            <div className="static-value">{flow.nodes.length}</div>
+          </Field>
+          <Field label="엣지 수">
+            <div className="static-value">{flow.edges.length}</div>
+          </Field>
+          <Field label="엔트리">
+            <div className="static-value">{flow.entryNodeId ?? "—"}</div>
+          </Field>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={() => onAddLine(flow.id)}
+          >
+            + 라인 노드 추가
+          </button>
+          <p className="inspector-hint">
+            테이블에서 노드를 선택하면 화자·대사·배경을 자세히 편집할 수 있습니다.
+          </p>
+        </div>
+      </aside>
+    );
+  }
+
+  const node = flow.nodes.find((candidate) => candidate.id === selection.nodeId);
+  if (!node) {
+    return (
+      <aside className="inspector">
+        <p className="inspector-empty">선택한 노드를 찾을 수 없습니다.</p>
+      </aside>
+    );
+  }
+
+  return (
+    <NodeInspector
+      project={project}
+      projectRoot={projectRoot}
+      flowId={flow.id}
+      node={node}
+      onUpdate={onUpdate}
+      onBack={() => onSelect({ kind: "flow", id: flow.id })}
+      onDelete={() => onDeleteNode(flow.id, node.id)}
+    />
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+interface EntityInspectorProps {
+  project: Project;
+  entity: Entity;
+  projectRoot: string;
+  onUpdate: InspectorProps["onUpdate"];
+  onDelete: () => void;
+}
+
+function EntityInspector({
+  project,
+  entity,
+  projectRoot,
+  onUpdate,
+  onDelete,
+}: EntityInspectorProps) {
+  const update = (mutate: (entity: Entity) => void, key?: string) =>
+    onUpdate((draft) => {
+      const target = draft.entities.find((candidate) => candidate.id === entity.id);
+      if (target) mutate(target);
+    }, key);
+
+  const setComponent = (type: string, field: string, value: unknown, key: string) =>
+    update((target) => {
+      target.components[type] = {
+        ...readComponent(target, type),
+        [field]: value,
+      };
+    }, key);
+
+  const background = readComponent(entity, "vn.background");
+  const sprite = readComponent(entity, "vn.sprite");
+  const prop = readComponent(entity, "vn.prop");
+
+  return (
+    <aside className="inspector" aria-label="엔티티 인스펙터">
+      <div className="inspector-inner">
+        <div className="inspector-kicker">ENTITY · {entity.kind}</div>
+        <div className="inspector-heading">
+          <h3>{entity.name}</h3>
+          <code>{entity.id}</code>
+        </div>
+
+        <Field label="이름">
+          <input
+            className="text-input"
+            value={entity.name}
+            onChange={(event) =>
+              update((target) => {
+                target.name = event.target.value;
+              }, `entity:${entity.id}:name`)
+            }
+          />
+        </Field>
+
+        <Field label="태그">
+          <TagsInput
+            value={entity.tags}
+            onCommit={(tags) =>
+              update((target) => {
+                target.tags = tags;
+              })
+            }
+          />
+        </Field>
+
+        {entity.kind === "scene" && (
+          <>
+            <Field label="배경색">
+              <div className="color-row">
+                <input
+                  type="color"
+                  className="color-input"
+                  value={normalizeColor(background["color"])}
+                  onChange={(event) =>
+                    setComponent(
+                      "vn.background",
+                      "color",
+                      event.target.value,
+                      `entity:${entity.id}:bg:color`,
+                    )
+                  }
+                />
+                <input
+                  className="text-input"
+                  value={stringField(background, "color")}
+                  onChange={(event) =>
+                    setComponent(
+                      "vn.background",
+                      "color",
+                      event.target.value,
+                      `entity:${entity.id}:bg:color`,
+                    )
+                  }
+                />
+              </div>
+            </Field>
+            <Field label="설명">
+              <textarea
+                className="textarea-input"
+                value={stringField(background, "description")}
+                onChange={(event) =>
+                  setComponent(
+                    "vn.background",
+                    "description",
+                    event.target.value,
+                    `entity:${entity.id}:bg:description`,
+                  )
+                }
+              />
+            </Field>
+            <Field label="BGM 에셋">
+              <select
+                className="select-input"
+                value={stringField(background, "musicAssetId")}
+                onChange={(event) =>
+                  setComponent(
+                    "vn.background",
+                    "musicAssetId",
+                    event.target.value || undefined,
+                    `entity:${entity.id}:bg:music`,
+                  )
+                }
+              >
+                <option value="">—</option>
+                {project.assets
+                  .filter((asset) => asset.kind === "music")
+                  .map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {asset.id}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          </>
+        )}
+
+        {entity.kind === "character" && (
+          <>
+            <Field label="스프라이트 색">
+              <div className="color-row">
+                <input
+                  type="color"
+                  className="color-input"
+                  value={normalizeColor(sprite["color"])}
+                  onChange={(event) =>
+                    setComponent(
+                      "vn.sprite",
+                      "color",
+                      event.target.value,
+                      `entity:${entity.id}:sprite:color`,
+                    )
+                  }
+                />
+                <input
+                  className="text-input"
+                  value={stringField(sprite, "color")}
+                  onChange={(event) =>
+                    setComponent(
+                      "vn.sprite",
+                      "color",
+                      event.target.value,
+                      `entity:${entity.id}:sprite:color`,
+                    )
+                  }
+                />
+              </div>
+            </Field>
+            <div className="field-grid">
+              <Field label="표정">
+                <input
+                  className="text-input"
+                  value={stringField(sprite, "expression")}
+                  onChange={(event) =>
+                    setComponent(
+                      "vn.sprite",
+                      "expression",
+                      event.target.value,
+                      `entity:${entity.id}:sprite:expression`,
+                    )
+                  }
+                />
+              </Field>
+              <Field label="보이스">
+                <input
+                  className="text-input"
+                  value={stringField(sprite, "voice")}
+                  placeholder="voice profile"
+                  onChange={(event) =>
+                    setComponent(
+                      "vn.sprite",
+                      "voice",
+                      event.target.value || undefined,
+                      `entity:${entity.id}:sprite:voice`,
+                    )
+                  }
+                />
+              </Field>
+            </div>
+          </>
+        )}
+
+        {entity.kind === "prop" && (
+          <>
+            <Field label="라벨">
+              <input
+                className="text-input"
+                value={stringField(prop, "label")}
+                onChange={(event) =>
+                  setComponent(
+                    "vn.prop",
+                    "label",
+                    event.target.value,
+                    `entity:${entity.id}:prop:label`,
+                  )
+                }
+              />
+            </Field>
+            <Field label="색">
+              <div className="color-row">
+                <input
+                  type="color"
+                  className="color-input"
+                  value={normalizeColor(prop["color"])}
+                  onChange={(event) =>
+                    setComponent(
+                      "vn.prop",
+                      "color",
+                      event.target.value,
+                      `entity:${entity.id}:prop:color`,
+                    )
+                  }
+                />
+                <input
+                  className="text-input"
+                  value={stringField(prop, "color")}
+                  onChange={(event) =>
+                    setComponent(
+                      "vn.prop",
+                      "color",
+                      event.target.value,
+                      `entity:${entity.id}:prop:color`,
+                    )
+                  }
+                />
+              </div>
+            </Field>
+          </>
+        )}
+
+        {entity.kind !== "scene" && entity.kind !== "character" && entity.kind !== "prop" && (
+          <p className="inspector-hint">
+            이 종류에는 아직 전용 컴포넌트 편집기가 없습니다. 이름과 태그만 수정할 수
+            있습니다.
+          </p>
+        )}
+
+        {(entity.kind === "scene" || entity.kind === "character") && (
+          <GenerationPanel
+            entity={entity}
+            project={project}
+            projectRoot={projectRoot}
+            onUpdate={onUpdate}
+          />
+        )}
+
+        <div className="inspector-footer">
+          <span className="inspector-meta">{project.meta.name}</span>
+          <button type="button" className="danger-button" onClick={onDelete}>
+            엔티티 삭제
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+interface NodeInspectorProps {
+  project: Project;
+  projectRoot: string;
+  flowId: string;
+  node: FlowNode;
+  onUpdate: InspectorProps["onUpdate"];
+  onBack: () => void;
+  onDelete: () => void;
+}
+
+function NodeInspector({
+  project,
+  projectRoot,
+  flowId,
+  node,
+  onUpdate,
+  onBack,
+  onDelete,
+}: NodeInspectorProps) {
+  const voiceJob = useGenerationJob();
+  const update = (mutate: (node: FlowNode) => void, key?: string) =>
+    onUpdate((draft) => {
+      const flow = draft.flows.find((candidate) => candidate.id === flowId);
+      const target = flow?.nodes.find((candidate) => candidate.id === node.id);
+      if (target) mutate(target);
+    }, key);
+
+  const updateEdgeLabel = (edgeId: string, label: string) =>
+    onUpdate((draft) => {
+      const flow = draft.flows.find((candidate) => candidate.id === flowId);
+      const edge = flow?.edges.find((candidate) => candidate.id === edgeId);
+      if (edge) edge.label = label || undefined;
+    }, `edge:${edgeId}:label`);
+
+  const characters = project.entities.filter((entity) => entity.kind === "character");
+  const scenes = project.entities.filter((entity) => entity.kind === "scene");
+  const flow = project.flows.find((candidate) => candidate.id === flowId);
+  const outgoing = flow?.edges.filter((edge) => edge.from === node.id) ?? [];
+  const jumpFlowId =
+    typeof node.data["flowId"] === "string" ? node.data["flowId"] : flowId;
+  const jumpFlow = project.flows.find((candidate) => candidate.id === jumpFlowId);
+
+  const dataValue = (key: string): string => {
+    const value = node.data[key];
+    return typeof value === "string" ? value : "";
+  };
+  const setData = (key: string, value: unknown, coalesce?: string) =>
+    update((target) => {
+      target.data[key] = value;
+    }, coalesce);
+
+  const speakerId =
+    typeof node.data["speaker"] === "string" ? node.data["speaker"] : null;
+  const speaker = speakerId
+    ? project.entities.find((candidate) => candidate.id === speakerId)
+    : undefined;
+  const voiceProfile = speaker ? readComponent(speaker, "vn.sprite")["voice"] : undefined;
+  const lineText = dataValue("text");
+
+  const generateLineVoice = async () => {
+    const final = await voiceJob.run("voice", {
+      root: projectRoot,
+      assetId: nextAssetId(),
+      text: lineText,
+      voice:
+        typeof voiceProfile === "string" && voiceProfile
+          ? voiceProfile
+          : (speakerId ?? "narrator"),
+      speed: 1.0,
+    });
+    if (final?.status !== "succeeded" || !isAssetResult(final.result)) return;
+    const generated = final.result;
+    onUpdate((draft) => {
+      const flow = draft.flows.find((candidate) => candidate.id === flowId);
+      const target = flow?.nodes.find((candidate) => candidate.id === node.id);
+      if (target) target.data.voiceAssetId = generated.assetId;
+      draft.assets = draft.assets.filter((asset) => asset.id !== generated.assetId);
+      draft.assets.push({
+        id: generated.assetId,
+        kind: "voice",
+        logicalPath: generated.logicalPath,
+        hash: generated.hash,
+        bytes: generated.bytes,
+        tags: ["generated", "voice"],
+        provenance: {
+          provider: generated.provider,
+          model: generated.model,
+          prompt: generated.prompt,
+          seed: generated.seed ?? undefined,
+          license: "placeholder",
+        },
+      });
+    });
+  };
+
+  return (
+    <aside className="inspector" aria-label="노드 인스펙터">
+      <div className="inspector-inner">
+        <div className="inspector-kicker">NODE · {flowId}</div>
+        <div className="inspector-heading">
+          <h3>{node.id}</h3>
+          <button type="button" className="link-button" onClick={onBack}>
+            플로우로
+          </button>
+        </div>
+
+        <Field label="타입">
+          <select
+            className="select-input"
+            value={node.type}
+            onChange={(event) =>
+              update((target) => {
+                target.type = event.target.value;
+              })
+            }
+          >
+            {["line", "choice", "end", "bg", "set", "jump"].map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="라벨">
+          <input
+            className="text-input"
+            value={node.label ?? ""}
+            onChange={(event) =>
+              update((target) => {
+                target.label = event.target.value || undefined;
+              }, `node:${node.id}:label`)
+            }
+          />
+        </Field>
+
+        {node.type === "line" && (
+          <>
+            <Field label="화자">
+              <select
+                className="select-input"
+                value={dataValue("speaker")}
+                onChange={(event) =>
+                  setData("speaker", event.target.value || undefined, `node:${node.id}:speaker`)
+                }
+              >
+                <option value="">나레이션</option>
+                {characters.map((character) => (
+                  <option key={character.id} value={character.id}>
+                    {character.name} ({character.id})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="대사">
+              <textarea
+                className="textarea-input"
+                value={dataValue("text")}
+                onChange={(event) =>
+                  setData("text", event.target.value, `node:${node.id}:text`)
+                }
+              />
+            </Field>
+            <Field label="배경 변경">
+              <select
+                className="select-input"
+                value={dataValue("background")}
+                onChange={(event) =>
+                  setData("background", event.target.value || undefined)
+                }
+              >
+                <option value="">—</option>
+                {scenes.map((scene) => (
+                  <option key={scene.id} value={scene.id}>
+                    {scene.name} ({scene.id})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="inspector-divider">VOICE</div>
+            <p className="inspector-hint">
+              현재 대사 텍스트로 보이스를 생성합니다. 프리뷰/익스포트에서 자동 재생됩니다.
+            </p>
+            <button
+              type="button"
+              className="toolbar-button"
+              disabled={!isTauri() || voiceJob.busy || !lineText.trim()}
+              onClick={() => void generateLineVoice()}
+            >
+              {voiceJob.busy
+                ? `보이스 생성 중 ${Math.round((voiceJob.job?.progress ?? 0) * 100)}%`
+                : "이 줄 보이스 생성"}
+            </button>
+            {voiceJob.error && <p className="generation-error">{voiceJob.error}</p>}
+            {typeof node.data["voiceAssetId"] === "string" && (
+              <p className="inspector-meta">voice asset: {node.data["voiceAssetId"]}</p>
+            )}
+          </>
+        )}
+
+        {node.type === "choice" && (
+          <>
+            <Field label="질문">
+              <textarea
+                className="textarea-input"
+                value={dataValue("prompt")}
+                onChange={(event) =>
+                  setData("prompt", event.target.value, `node:${node.id}:prompt`)
+                }
+              />
+            </Field>
+            <Field label="선택지 (나가는 엣지)">
+              <div className="edge-list">
+                {outgoing.length === 0 && <span className="cell-muted">엣지 없음</span>}
+                {outgoing.map((edge) => (
+                  <div key={edge.id} className="edge-row">
+                    <input
+                      className="text-input"
+                      value={edge.label ?? ""}
+                      placeholder="선택지 라벨"
+                      onChange={(event) => updateEdgeLabel(edge.id, event.target.value)}
+                    />
+                    <code>→ {edge.to}</code>
+                  </div>
+                ))}
+              </div>
+            </Field>
+          </>
+        )}
+
+        {node.type === "bg" && (
+          <Field label="배경">
+            <select
+              className="select-input"
+              value={dataValue("background")}
+              onChange={(event) => setData("background", event.target.value || undefined)}
+            >
+              <option value="">—</option>
+              {scenes.map((scene) => (
+                <option key={scene.id} value={scene.id}>
+                  {scene.name} ({scene.id})
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        {node.type === "set" && (
+          <div className="field-grid">
+            <Field label="key">
+              <input
+                className="text-input"
+                value={dataValue("key")}
+                onChange={(event) => setData("key", event.target.value, `node:${node.id}:key`)}
+              />
+            </Field>
+            <Field label="value">
+              <input
+                className="text-input"
+                value={dataValue("value")}
+                onChange={(event) =>
+                  setData("value", event.target.value, `node:${node.id}:value`)
+                }
+              />
+            </Field>
+          </div>
+        )}
+
+        {node.type === "jump" && (
+          <>
+            <Field label="대상 플로우">
+              <select
+                className="select-input"
+                value={jumpFlowId}
+                onChange={(event) => setData("flowId", event.target.value)}
+              >
+                {project.flows.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="대상 노드">
+              <select
+                className="select-input"
+                value={dataValue("nodeId")}
+                onChange={(event) => setData("nodeId", event.target.value)}
+              >
+                <option value="">—</option>
+                {(jumpFlow?.nodes ?? []).map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.id} · {candidate.type}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </>
+        )}
+
+        {node.type === "end" && (
+          <p className="inspector-hint">이 노드에 도달하면 플로우가 종료됩니다.</p>
+        )}
+
+        <div className="inspector-footer">
+          <span className="inspector-meta">id {node.id}</span>
+          <button type="button" className="danger-button" onClick={onDelete}>
+            노드 삭제
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+
+interface AssetInspectorProps {
+  asset: Asset;
+  projectRoot: string;
+  onUpdate: InspectorProps["onUpdate"];
+  onDelete: () => void;
+}
+
+function AssetInspector({ asset, projectRoot, onUpdate, onDelete }: AssetInspectorProps) {
+  const [preview, setPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (asset.kind !== "image") {
+      setPreview(null);
+      return;
+    }
+    fetchAssetPreview(projectRoot, asset.logicalPath)
+      .then((url) => {
+        if (!cancelled) setPreview(url);
+      })
+      .catch(() => {
+        if (!cancelled) setPreview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [asset.id, asset.kind, asset.logicalPath, projectRoot]);
+
+  const update = (mutate: (asset: Asset) => void, key?: string) =>
+    onUpdate((draft) => {
+      const target = draft.assets.find((candidate) => candidate.id === asset.id);
+      if (target) mutate(target);
+    }, key);
+
+  const setProvenance = (
+    mutate: (provenance: NonNullable<Asset["provenance"]>) => void,
+    key: string,
+  ) =>
+    update((target) => {
+      const provenance = target.provenance ?? {};
+      mutate(provenance);
+      target.provenance = provenance;
+    }, key);
+
+  const provenance = asset.provenance ?? {};
+
+  return (
+    <aside className="inspector" aria-label="에셋 인스펙터">
+      <div className="inspector-inner">
+        <div className="inspector-kicker">ASSET · {asset.kind}</div>
+        <div className="inspector-heading">
+          <h3>{asset.id}</h3>
+          <code>{asset.logicalPath.split("/").pop()}</code>
+        </div>
+
+        <Field label="종류">
+          <select
+            className="select-input"
+            value={asset.kind}
+            onChange={(event) =>
+              update((target) => {
+                target.kind = event.target.value as Asset["kind"];
+              })
+            }
+          >
+            {["image", "voice", "music", "sfx", "font", "other"].map((kind) => (
+              <option key={kind} value={kind}>
+                {kind}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="파일 경로">
+          <input
+            className="text-input"
+            value={asset.logicalPath}
+            onChange={(event) =>
+              update((target) => {
+                target.logicalPath = event.target.value;
+              }, `asset:${asset.id}:path`)
+            }
+          />
+        </Field>
+
+        <Field label="태그">
+          <TagsInput
+            value={asset.tags}
+            onCommit={(tags) =>
+              update((target) => {
+                target.tags = tags;
+              })
+            }
+          />
+        </Field>
+
+        <div className="inspector-divider">PROVENANCE</div>
+
+        {preview && <img className="asset-preview" src={preview} alt={asset.id} />}
+
+        <Field label="provider">
+          <input
+            className="text-input"
+            value={typeof provenance.provider === "string" ? provenance.provider : ""}
+            onChange={(event) =>
+              setProvenance((value) => {
+                value.provider = event.target.value || undefined;
+              }, `asset:${asset.id}:provider`)
+            }
+          />
+        </Field>
+        <div className="field-grid">
+          <Field label="model">
+            <input
+              className="text-input"
+              value={typeof provenance.model === "string" ? provenance.model : ""}
+              onChange={(event) =>
+                setProvenance((value) => {
+                  value.model = event.target.value || undefined;
+                }, `asset:${asset.id}:model`)
+              }
+            />
+          </Field>
+          <Field label="seed">
+            <input
+              className="text-input"
+              inputMode="numeric"
+              value={typeof provenance.seed === "number" ? String(provenance.seed) : ""}
+              onChange={(event) => {
+                const raw = event.target.value.trim();
+                const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
+                setProvenance((value) => {
+                  value.seed = parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined;
+                }, `asset:${asset.id}:seed`);
+              }}
+            />
+          </Field>
+        </div>
+        <Field label="prompt">
+          <textarea
+            className="textarea-input"
+            value={typeof provenance.prompt === "string" ? provenance.prompt : ""}
+            onChange={(event) =>
+              setProvenance((value) => {
+                value.prompt = event.target.value || undefined;
+              }, `asset:${asset.id}:prompt`)
+            }
+          />
+        </Field>
+        <Field label="license">
+          <input
+            className="text-input"
+            value={typeof provenance.license === "string" ? provenance.license : ""}
+            onChange={(event) =>
+              setProvenance((value) => {
+                value.license = event.target.value || undefined;
+              }, `asset:${asset.id}:license`)
+            }
+          />
+        </Field>
+
+        <div className="inspector-meta-block">
+          <div>
+            <span>hash</span>
+            <code>{asset.hash ?? "—"}</code>
+          </div>
+          <div>
+            <span>bytes</span>
+            <code>{asset.bytes ?? "—"}</code>
+          </div>
+        </div>
+
+        <div className="inspector-footer">
+          <span className="inspector-meta">metadata only (S4에서 생성)</span>
+          <button type="button" className="danger-button" onClick={onDelete}>
+            에셋 삭제
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

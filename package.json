@@ -1,0 +1,29 @@
+{
+  "name": "ai-game-maker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm build:player && concurrently -k -n gen,app -c magenta,cyan \"pnpm gen:dev\" \"pnpm app:dev\"",
+    "gen:dev": "uv run --directory services/gen uvicorn app.main:app --reload --host 127.0.0.1 --port 8787",
+    "app:dev": "pnpm build:player && pnpm --filter @aigm/desktop dev",
+    "build": "pnpm build:player && pnpm -r --if-present build",
+    "check": "pnpm -r --if-present check && uv run --directory services/gen ruff check .",
+    "test": "pnpm -r --if-present test && pnpm test:py && pnpm test:rust",
+    "test:py": "uv run --directory services/gen pytest",
+    "test:rust": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
+    "test:integration": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -- --ignored",
+    "tauri": "pnpm --filter @aigm/desktop tauri",
+    "build:player": "pnpm --filter @aigm/player build",
+    "build:app": "pnpm build:sidecar && PATH=\"$PWD/tools:$PATH\" pnpm tauri build --bundles app",
+    "build:app:debug": "pnpm build:sidecar && PATH=\"$PWD/tools:$PATH\" pnpm tauri build --debug --bundles app",
+    "build:sidecar": "bash tools/build-sidecar.sh"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

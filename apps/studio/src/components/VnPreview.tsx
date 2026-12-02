@@ -1,0 +1,351 @@
+import type { GameCommand } from "@aigm/engine";
+import { fetchAssetPreview } from "../lib/jobs";
+import { createVnRuntime, selectVnView, type VnView } from "@aigm/kit-vn";
+import type { Project } from "@aigm/schema";
+import { VnAudio, VnStage } from "@aigm/runtime-web";
+import { isTauri } from "@tauri-apps/api/core";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+
+const STATUS_LABEL: Record<VnView["status"], string> = {
+  idle: "idle",
+  line: "line",
+  choice: "choice",
+  ended: "ended",
+};
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export interface VnPreviewProps {
+  project: Project;
+  projectRoot: string;
+  /** Increment to rebuild the kernel from the current project and restart. */
+  runToken: number;
+  onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
+}
+
+export function VnPreview({
+  project,
+  projectRoot,
+  runToken,
+  onUpdate,
+}: VnPreviewProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<VnStage | null>(null);
+  const kernelRef = useRef<ReturnType<typeof createVnRuntime>["kernel"] | null>(null);
+  const viewRef = useRef<VnView | null>(null);
+  const projectRef = useRef(project);
+  const pendingImagesRef = useRef<Record<string, string>>({});
+  const audioMapRef = useRef<Record<string, string>>({});
+  const musicMapRef = useRef<Record<string, string>>({});
+  const [audio] = useState(() => new VnAudio(project.settings.audio));
+
+  const [view, setView] = useState<VnView | null>(null);
+  const [tick, setTick] = useState(0);
+  const [stageError, setStageError] = useState<string | null>(null);
+
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
+
+  const playAudioFor = useCallback(
+    (next: VnView | null) => {
+      if (!next) return;
+      audio.playVoice(
+        next.voiceAssetId,
+        next.voiceAssetId ? audioMapRef.current[next.voiceAssetId] : undefined,
+      );
+      audio.playBgm(
+        next.background?.musicAssetId ?? null,
+        next.background?.musicAssetId
+          ? musicMapRef.current[next.background.musicAssetId]
+          : undefined,
+      );
+    },
+    [audio],
+  );
+
+  const publish = useCallback(() => {
+    const kernel = kernelRef.current;
+    if (!kernel) return;
+    const next = selectVnView(kernel.state);
+    viewRef.current = next;
+    setView(next);
+    setTick(kernel.tick);
+    stageRef.current?.render(next);
+    playAudioFor(next);
+  }, [playAudioFor]);
+
+  const dispatch = useCallback(
+    (command: GameCommand) => {
+      const kernel = kernelRef.current;
+      if (!kernel) return;
+      kernel.enqueue(command);
+      kernel.step();
+      publish();
+    },
+    [publish],
+  );
+
+  const dispatchRef = useRef(dispatch);
+  useEffect(() => {
+    dispatchRef.current = dispatch;
+  }, [dispatch]);
+
+  const applyImages = useCallback(async (images: Record<string, string>) => {
+    pendingImagesRef.current = images;
+    const stage = stageRef.current;
+    if (stage) await stage.setImages(images);
+  }, []);
+
+  const assetSignature = project.assets
+    .map((asset) => `${asset.id}:${asset.kind}:${asset.logicalPath}`)
+    .join("|");
+
+  useEffect(() => {
+    if (!isTauri() || !projectRoot) {
+      pendingImagesRef.current = {};
+      audioMapRef.current = {};
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const entries = await Promise.all(
+        project.assets.map(async (asset) => {
+          if (asset.kind !== "image" && asset.kind !== "voice" && asset.kind !== "music") {
+            return null;
+          }
+          const url = await fetchAssetPreview(projectRoot, asset.logicalPath).catch(
+            () => null,
+          );
+          return url ? ([asset.id, asset.kind, url] as const) : null;
+        }),
+      );
+      if (cancelled) return;
+      const images: Record<string, string> = {};
+      const voice: Record<string, string> = {};
+      const music: Record<string, string> = {};
+      for (const entry of entries) {
+        if (!entry) continue;
+        const [id, kind, url] = entry;
+        if (kind === "image") images[id] = url;
+        else if (kind === "voice") voice[id] = url;
+        else music[id] = url;
+      }
+      audioMapRef.current = voice;
+      musicMapRef.current = music;
+      await applyImages(images);
+      playAudioFor(viewRef.current);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // assetSignature captures the referenced asset files.
+  }, [assetSignature, projectRoot, applyImages, playAudioFor]);
+
+  useEffect(() => {
+    audio.setVolumes(project.settings.audio);
+  }, [audio, project.settings.audio]);
+
+  // Stage is created once; kernel rebuilds do not recreate the renderer.
+  useEffect(() => {
+    let cancelled = false;
+    const host = hostRef.current;
+    if (!host) return;
+
+    VnStage.create(host, {
+      onAdvance: () => dispatchRef.current({ type: "vn.advance" }),
+      onChoice: (targetId) =>
+        dispatchRef.current({ type: "vn.choose", payload: { targetId } }),
+    })
+      .then(async (stage) => {
+        if (cancelled) {
+          stage.destroy();
+          return;
+        }
+        stageRef.current = stage;
+        await stage.setImages(pendingImagesRef.current);
+        if (viewRef.current) stage.render(viewRef.current);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setStageError(errorMessage(error));
+      });
+
+    return () => {
+      cancelled = true;
+      audio.dispose();
+      stageRef.current?.destroy();
+      stageRef.current = null;
+    };
+  }, [audio]);
+
+  // Rebuild the kernel whenever the editor asks for a preview refresh.
+  useEffect(() => {
+    void runToken;
+    audio.stop();
+    const source = projectRef.current;
+    const { kernel } = createVnRuntime(source, { seed: 7 });
+    kernelRef.current = kernel;
+    const flowId = source.flows[0]?.id;
+    if (flowId) {
+      kernel.enqueue({ type: "vn.start", payload: { flowId } });
+      kernel.step();
+    }
+    publish();
+
+    return () => {
+      kernelRef.current = null;
+    };
+  }, [runToken, publish, audio]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = viewRef.current;
+    if (!current) return;
+
+    if (
+      current.status === "line" &&
+      (event.code === "Space" || event.key === "Enter")
+    ) {
+      event.preventDefault();
+      dispatch({ type: "vn.advance" });
+      return;
+    }
+
+    if (current.status === "choice") {
+      const index = Number.parseInt(event.key, 10);
+      const choice = Number.isNaN(index) ? undefined : current.choices[index - 1];
+      if (choice) {
+        event.preventDefault();
+        dispatch({ type: "vn.choose", payload: { targetId: choice.targetId } });
+      }
+    }
+  };
+
+  const history = view?.history ?? [];
+  const visibleHistory = history.slice(-12);
+  const hiddenHistory = history.length - visibleHistory.length;
+
+  return (
+    <div className="vn-preview">
+      <div className="vn-stage-column">
+        <div
+          className="vn-stage-wrap"
+          ref={hostRef}
+          tabIndex={0}
+          role="application"
+          aria-label="비주얼 노벨 프리뷰"
+          onKeyDown={handleKeyDown}
+          onPointerDown={() => hostRef.current?.focus()}
+        >
+          {stageError && <p className="vn-stage-error">{stageError}</p>}
+        </div>
+        <p className="vn-hint">
+          스테이지 클릭 후 Space / Enter: 다음 · 1–9: 선택지 · 스테이지 클릭도 가능
+        </p>
+      </div>
+
+      <aside className="vn-side">
+        <div className="vn-status-row">
+          <span className={`vn-status vn-status-${view?.status ?? "idle"}`}>
+            {STATUS_LABEL[view?.status ?? "idle"]}
+          </span>
+          <span className="vn-tick">tick {tick}</span>
+        </div>
+
+        <div className="vn-meta">
+          <div>
+            <span>flow</span>
+            <code>{view?.flowId ?? "—"}</code>
+          </div>
+          <div>
+            <span>node</span>
+            <code>{view?.nodeId ?? "—"}</code>
+          </div>
+          <div>
+            <span>speaker</span>
+            <code>{view?.speaker?.name ?? "—"}</code>
+          </div>
+        </div>
+
+        {view?.status === "choice" && (
+          <div className="vn-choice-list">
+            {view.choices.map((choice, index) => (
+              <button
+                key={choice.edgeId}
+                type="button"
+                className="vn-choice-button"
+                onClick={() =>
+                  dispatch({ type: "vn.choose", payload: { targetId: choice.targetId } })
+                }
+              >
+                <span>{index + 1}</span>
+                {choice.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="vn-controls">
+          <button
+            type="button"
+            className="vn-button vn-button-primary"
+            onClick={() => dispatch({ type: "vn.advance" })}
+            disabled={view?.status !== "line"}
+          >
+            다음 ▸
+          </button>
+          <button
+            type="button"
+            className="vn-button"
+            onClick={() => dispatch({ type: "vn.restart" })}
+          >
+            다시 시작
+          </button>
+        </div>
+
+        <div className="vn-volume">
+          <h4>audio</h4>
+          {(["master", "bgm", "voice"] as const).map((key) => (
+            <label key={key}>
+              <span>{key}</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={project.settings.audio[key]}
+                onChange={(event) =>
+                  onUpdate((draft) => {
+                    draft.settings.audio[key] = Number(event.target.value);
+                  }, `audio:${key}`)
+                }
+              />
+              <code>{Math.round(project.settings.audio[key] * 100)}</code>
+            </label>
+          ))}
+        </div>
+
+        <div className="vn-history">
+          <h4>
+            history <span className="count">{history.length}</span>
+          </h4>
+          <div className="vn-history-list">
+            {hiddenHistory > 0 && <code className="vn-history-more">+{hiddenHistory}</code>}
+            {visibleHistory.map((nodeId, index) => (
+              <code key={`${nodeId}-${history.length - visibleHistory.length + index}`}>
+                {nodeId}
+              </code>
+            ))}
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}

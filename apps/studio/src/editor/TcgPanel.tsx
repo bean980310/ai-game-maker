@@ -1,0 +1,329 @@
+import {
+  STARTER_CARDS,
+  createTcgRuntime,
+  getTcgResource,
+  selectTcgView,
+  type TcgView,
+} from "@aigm/kit-tcg";
+import type { Project } from "@aigm/schema";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+type Target = "hero" | { instanceId: string };
+
+const STATUS_LABEL: Record<TcgView["status"], string> = {
+  idle: "idle",
+  playing: "playing",
+  ended: "ended",
+};
+
+export function TcgPanel({
+  project,
+  onUpdate,
+}: {
+  project: Project;
+  onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
+}) {
+  const kernelRef = useRef<ReturnType<typeof createTcgRuntime>["kernel"] | null>(null);
+  const [view, setView] = useState<TcgView | null>(null);
+  const [attacker, setAttacker] = useState<string | null>(null);
+  const [autoOpponent, setAutoOpponent] = useState(true);
+  const [showDeck, setShowDeck] = useState(false);
+
+  const deck = project.settings.kits.tcg.playerDeck;
+  const deckRef = useRef(deck);
+  useEffect(() => {
+    deckRef.current = deck;
+  }, [deck]);
+
+  const publish = useCallback(() => {
+    const kernel = kernelRef.current;
+    if (kernel) setView(selectTcgView(kernel.state));
+  }, []);
+
+  const startGame = useCallback(
+    (withAi: boolean) => {
+      const seed = Math.floor(Math.random() * 1_000_000);
+      const { kernel } = createTcgRuntime({
+        seed,
+        autoOpponent: withAi,
+        playerDeck: deckRef.current,
+      });
+      kernelRef.current = kernel;
+      kernel.enqueue({ type: "tcg.start" });
+      kernel.step();
+      setAttacker(null);
+      publish();
+    },
+    [publish],
+  );
+
+  useEffect(() => {
+    startGame(true);
+  }, [startGame]);
+
+  const dispatch = (type: string, payload?: unknown) => {
+    const kernel = kernelRef.current;
+    if (!kernel) return;
+    kernel.enqueue({ type, payload });
+    kernel.step();
+    setAttacker(null);
+    publish();
+  };
+
+  const attack = (target: Target) => {
+    if (!attacker) return;
+    dispatch("tcg.attack", { attackerId: attacker, target });
+  };
+
+  const endTurn = () => {
+    const kernel = kernelRef.current;
+    if (!kernel) return;
+    kernel.enqueue({ type: "tcg.endTurn" });
+    kernel.step();
+    if (autoOpponent) {
+      let guard = 0;
+      while (guard < 200) {
+        guard += 1;
+        const state = getTcgResource(kernel.state).match;
+        if (state.status !== "playing" || state.activePlayer === "p1") break;
+        kernel.step();
+      }
+    }
+    setAttacker(null);
+    publish();
+  };
+
+  const toggleAi = (enabled: boolean) => {
+    setAutoOpponent(enabled);
+    startGame(enabled);
+  };
+
+  if (!view) {
+    return <div className="tcg-panel">TCG 초기화 중…</div>;
+  }
+
+  const activePlayer = view.players.find((player) => player.id === view.activePlayer);
+  const activeMana = activePlayer?.mana ?? 0;
+
+  return (
+    <div className="tcg-panel">
+      <div className="panel-head">
+        <div>
+          <h2>TCG 데모</h2>
+          <p className="panel-sub">
+            kit.tcg · turn {view.turn} · active {view.activePlayer} · {STATUS_LABEL[view.status]}
+          </p>
+        </div>
+        <div className="tcg-head-actions">
+          <label className="tcg-toggle" title="새 게임에도 적용됩니다">
+            <input
+              type="checkbox"
+              checked={autoOpponent}
+              onChange={(event) => toggleAi(event.target.checked)}
+            />
+            AI 상대
+          </label>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={() => setShowDeck((open) => !open)}
+          >
+            덱 편집 ({deck.length})
+          </button>
+          <button
+            type="button"
+            className="toolbar-button primary"
+            disabled={deck.length < 5}
+            onClick={() => startGame(autoOpponent)}
+          >
+            새 게임
+          </button>
+        </div>
+      </div>
+
+      {view.status === "ended" && (
+        <p className="tcg-winner">게임 종료 — 승자: {view.winner ?? "?"}</p>
+      )}
+
+      <div className="tcg-board">
+        {view.players.map((player) => {
+          const isActive = player.id === view.activePlayer;
+          return (
+            <section
+              key={player.id}
+              className={`tcg-player${isActive ? " active" : ""}`}
+            >
+              <header>
+                <strong>{player.name}</strong>
+                <span>
+                  HP {player.hp} · MANA {player.mana}/{player.maxMana} · DECK{" "}
+                  {player.deckCount} · HAND {player.handCount}
+                </span>
+              </header>
+              <div className="tcg-units">
+                {player.board.map((card) => {
+                  const canSelect = isActive && card.ready && view.status === "playing";
+                  const canTarget = !isActive && attacker !== null;
+                  const selected = attacker === card.instanceId;
+                  return (
+                    <button
+                      key={card.instanceId}
+                      type="button"
+                      className={`tcg-card${card.ready ? " ready" : ""}${selected ? " selected" : ""}${canTarget ? " targetable" : ""}`}
+                      disabled={!canSelect && !canTarget}
+                      onClick={() => {
+                        if (canTarget) {
+                          attack({ instanceId: card.instanceId });
+                        } else if (canSelect) {
+                          setAttacker(selected ? null : card.instanceId);
+                        }
+                      }}
+                    >
+                      <span className="tcg-card-cost">{card.cost}</span>
+                      <span className="tcg-card-name">{card.name}</span>
+                      <span className="tcg-card-stats">
+                        {card.attack}/{card.remainingHealth}
+                      </span>
+                    </button>
+                  );
+                })}
+                {player.board.length === 0 && (
+                  <span className="tcg-empty">보드 비어 있음</span>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <section className="tcg-hand">
+        <h4>
+          핸드 <span className="count">{view.activeHand.length}</span>
+        </h4>
+        <div className="tcg-hand-cards">
+          {view.activeHand.map((card, index) => (
+            <div key={card.instanceId} className="tcg-hand-card">
+              <div className="tcg-hand-card-head">
+                <strong>{card.name}</strong>
+                <span>{card.cost}</span>
+              </div>
+              <p>
+                {card.attack}/{card.health}
+              </p>
+              <button
+                type="button"
+                className="toolbar-button"
+                disabled={card.cost > activeMana || view.status !== "playing"}
+                onClick={() => dispatch("tcg.playCard", { handIndex: index })}
+              >
+                내기
+              </button>
+            </div>
+          ))}
+          {view.activeHand.length === 0 && <span className="tcg-empty">핸드 비어 있음</span>}
+        </div>
+      </section>
+
+      <div className="tcg-actions">
+        {attacker ? (
+          <>
+            <span className="tcg-selected">공격자 선택됨</span>
+            <button type="button" className="toolbar-button primary" onClick={() => attack("hero")}>
+              적 영웅 공격
+            </button>
+            <button type="button" className="toolbar-button" onClick={() => setAttacker(null)}>
+              취소
+            </button>
+          </>
+        ) : (
+          <span className="inspector-hint">
+            준비된 유닛을 선택한 뒤 적 유닛 또는 영웅을 공격하세요.
+          </span>
+        )}
+        <span className="tcg-spacer" />
+        <button
+          type="button"
+          className="toolbar-button"
+          disabled={view.status !== "playing"}
+          onClick={endTurn}
+        >
+          턴 종료
+        </button>
+      </div>
+
+      {showDeck && (
+        <section className="deck-editor">
+          <div className="deck-editor-head">
+            <h4>
+              플레이어 덱 <span className="count">{deck.length} cards</span>
+            </h4>
+            <button
+              type="button"
+              className="toolbar-button"
+              disabled={deck.length < 5}
+              onClick={() => startGame(autoOpponent)}
+            >
+              적용 후 새 게임
+            </button>
+          </div>
+          <div className="deck-grid">
+            {Object.values(STARTER_CARDS).map((definition) => {
+              const count = deck.filter((id) => id === definition.id).length;
+              return (
+                <div key={definition.id} className="deck-card-row">
+                  <div>
+                    <strong>{definition.name}</strong>
+                    <span>
+                      {definition.cost} · {definition.attack}/{definition.health}
+                    </span>
+                  </div>
+                  <div className="deck-stepper">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={count === 0}
+                      onClick={() => {
+                        const index = deck.lastIndexOf(definition.id);
+                        if (index < 0) return;
+                        const next = [...deck];
+                        next.splice(index, 1);
+                        if (next.length === 0) return;
+                        onUpdate((draft) => {
+                          draft.settings.kits.tcg.playerDeck = next;
+                        });
+                      }}
+                    >
+                      −
+                    </button>
+                    <code>{count}</code>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() =>
+                        onUpdate((draft) => {
+                          draft.settings.kits.tcg.playerDeck = [...deck, definition.id];
+                        })
+                      }
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="inspector-hint">
+            덱은 프로젝트 설정에 저장됩니다. 최소 5장이 필요하며, AI 상대도 같은 덱을
+            사용합니다.
+          </p>
+        </section>
+      )}
+
+      <div className="tcg-log">
+        {view.log.map((line, index) => (
+          <p key={`${index}-${line}`}>{line}</p>
+        ))}
+      </div>
+    </div>
+  );
+}

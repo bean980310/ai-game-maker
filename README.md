@@ -1,0 +1,471 @@
+# AI Game Maker
+
+AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 노벨, TRPG/TCG, RPG를 만드는
+데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
+합니다.
+
+현재 단계: **S10 — AI 생성 서비스 사용자 지정**
+
+## 구성
+
+| 레이어 | 기술 | 역할 |
+| --- | --- | --- |
+| `apps/studio` | React 19 + Vite 8 + TS | 에디터 UI (트리·대사 테이블·인스펙터·에셋 빈) + 프리뷰 |
+| `apps/desktop` | Rust + Tauri 2 | 원자적 파일 IO, SQLite 잡 큐, blake3 에셋 저장/캐시 |
+| `packages/schema` | Zod | 프로젝트 문서 스키마 + 마이그레이션 레지스트리 |
+| `packages/engine` | 순수 TS | 결정론적 커널 (시드 RNG, 커맨드/이벤트 로그, 스냅샷, 리플레이) |
+| `packages/project` | 순수 TS | 디렉터리 직렬화, 스토리지 포트, 편집 연산(엔티티/플로우/노드/에셋) |
+| `packages/kit-vn` | 순수 TS | VN 장르 킷: 플로우 실행 리듀서, 커맨드, 뷰 모델 |
+| `packages/kit-tcg` | 순수 TS | TCG 장르 킷: 존/턴/유닛 전투, 뷰 모델 |
+| `packages/kit-trpg` | 순수 TS | TRPG 킷: d20 판정, 시트, 인벤토리, 장면 |
+| `packages/kit-rpg` | 순수 TS | RPG 킷: 턴 전투, 스킬/아이템, XP/레벨 |
+| `packages/runtime-web` | PixiJS 8 | VN StageView 렌더러 (placeholder + 생성 이미지) |
+| `apps/player` | Vite + TS | 익스포트용 독립 플레이어 (단일 HTML) |
+| `services/gen` | Python + uv + FastAPI | mock + ComfyUI/TTS/LLM 어댑터, 시나리오 패치 |
+| `tools` | Python / Node | 아이콘 생성, 코드젠, 익스포트 |
+
+설계 원칙:
+
+- **Rust는 게임 스키마를 모른다.** 상대 경로 → UTF-8 JSON 맵만 원자적으로 읽고 쓴다.
+  문서 조립/검증은 `@aigm/project`가 담당한다.
+- **Python은 추론만 한다.** 비즈니스 로직/상태는 넣지 않는다.
+- **스키마는 Zod 하나.** 여기서 JSON Schema를 뽑아 Python/LLM 쪽에 공급한다.
+- **엔진은 headless.** DOM 의존이 없어 Node 테스트, 웹 프리뷰, AI 배치 시뮬레이션에
+  같은 코드를 쓴다.
+
+## 프로젝트 레이아웃
+
+개발/저장 포맷은 git 친화적인 디렉터리입니다. 익스포트할 때만 zip으로 묶습니다.
+
+```
+project/
+├─ project.json          # meta + settings (엔티티 목록 없음)
+├─ entities/<id>.json    # Entity 1개 = 파일 1개
+├─ flows/<id>.json       # Flow 1개 = 파일 1개
+└─ assets/manifest.json  # Asset[] + provenance
+```
+
+- 엔티티/플로우/에셋은 **id 순으로 정규화**되어 결정론적으로 직렬화됩니다.
+- 저장 중 `project.json`을 **마지막에** 쓰고, 기존 파일은 `.bak`으로 백업합니다.
+- 경로 traversal/허용되지 않은 경로는 Rust에서 거부합니다.
+
+## 커널 (S1)
+
+```ts
+World   { tick, entities, resources, rng, status }
+Command { type, payload }
+Event   { type, payload }
+Reducer (payload, ctx) => void        // world를 직접 변경, 이벤트 emit
+System  (events, ctx) => void         // 커맨드 enqueue, 이벤트 emit
+```
+
+한 틱의 순서:
+
+1. 이전에 큐에 들어온 **external** 커맨드 적용
+2. 등록 순서대로 시스템 1회 실행
+3. 시스템이 큐에 넣은 **system** 커맨드 적용
+
+재현성:
+
+- `Rng`는 mulberry32 + uint32 상태 → 스냅샷/복원이 정확함
+- `kernel.hash()`는 월드 상태만 정렬 직렬화 후 FNV-1a 64로 해싱
+- `replay({ snapshot, commands, endTick })`는 **external 커맨드만** 재적용하고
+  system 커맨드는 시스템이 다시 파생
+- 동일 시드 + 동일 로그 → 동일 해시 (테스트로 보장)
+
+## VN 킷 (S2)
+
+`kit-vn`은 커널 위에 올라가는 첫 장르 플러그인입니다. 플로우 그래프와 실행 상태를
+`world.resources["kit.vn"]`에 넣기 때문에 리플레이에 외부 입력이 필요 없습니다.
+
+지원 노드:
+
+| 타입 | 동작 |
+| --- | --- |
+| `line` | 화자/대사 표시. `vn.advance`로 다음 노드로 |
+| `choice` | 나가는 엣지를 선택지로 노출. `vn.choose { targetId }` |
+| `end` | 엔딩 |
+| `bg` | 배경 변경 후 자동 진행 |
+| `set` | `vars`에 값 저장 후 자동 진행 |
+| `jump` | 다른 플로우/노드로 이동 |
+
+커맨드: `vn.start` · `vn.advance` · `vn.choose` · `vn.restart`
+
+뷰 모델(`selectVnView`)은 월드 상태에서 배경/스프라이트/화자/대사/선택지를 계산합니다.
+`@aigm/runtime-web`의 `VnStage`는 이 뷰 모델만 받아 PixiJS로 그리므로, 이후 장르
+킷도 같은 방식으로 렌더러를 분리할 수 있습니다.
+
+S2 렌더링은 **placeholder-first**입니다. 캐릭터는 색상 카드, 배경은 단색으로 그려
+내러티브/선택지/키보드 조작을 먼저 검증하고, 생성 이미지는 S4에서 같은 뷰 모델에
+주입합니다.
+
+## 에디터 (S3)
+
+3-패널 레이아웃:
+
+- **왼쪽 트리**: 장면/캐릭터/소품 엔티티, 플로우, 에셋. 섹션의 `+`로 생성.
+- **가운데 스토리 테이블**: 노드별 화자·대사·라벨 인라인 편집. `+ 라인`은 엔드 노드
+  앞에 삽입하고 모든 진입 엣지를 재연결합니다. 노드 삭제 시 이웃을 다시 잇습니다.
+- **오른쪽 인스펙터**: 엔티티 컴포넌트(`vn.background`/`vn.sprite`/`vn.prop`), 노드
+  타입별 필드(선택지 엣지 라벨 포함), 에셋 메타데이터와 provenance.
+
+동작:
+
+- **저장**: Rust 원자적 쓰기 + `.bak`. 툴바 저장 또는 `⌘/Ctrl+S`.
+- **Undo/Redo**: 스냅샷 스택(50). 같은 필드를 연속 편집하면 한 단계로 병합.
+- **프리뷰**: “프리뷰 반영”을 누르면 현재 프로젝트로 커널을 재시작. 편집 중에는
+  실행 상태를 유지합니다.
+- **시스템 탭**: S0/S1 진단과 리플레이 하네스. 하네스는 편집 프로젝트와 분리된
+  `projects/demo-harness`를 사용합니다.
+
+편집 연산은 `packages/project/src/editing.ts`의 순수 함수로 분리되어 테스트됩니다.
+
+## 생성 파이프라인 (S4)
+
+```
+Studio (GENERATE 버튼)
+  → Tauri `job_enqueue` (kind, payload)
+  → SQLite jobs: queued → running
+  → POST 127.0.0.1:8787/api/v1/generate/{image,voice,music}
+  → Python mock provider → base64 PNG/WAV
+  → blake3 해시 + 프롬프트 캐시 → <project>/assets/generated/<id>.<ext>
+  → jobs: succeeded(result metadata)
+  → Studio: 에셋 매니페스트 + 엔티티 컴포넌트 연결
+```
+
+- **Provider (S4)**: `mock` — 결정론적 그라데이션 PNG, 음절 사인파 WAV, 코드 패드 WAV.
+  실제 모델이 없어도 큐·저장·캐시·UI를 끝까지 검증할 수 있습니다.
+- **API 계약**: `{kind, mime, data(base64), provider, model, prompt, seed, bytes}`.
+  S5의 ComfyUI/TTS도 이 응답만 맞추면 Rust/UI는 그대로 동작합니다.
+- **잡 큐**: Rust가 소유. `queued → running → succeeded | failed | cancelled`,
+  0~1 진행률, 취소는 best-effort.
+- **캐시**: 요청 파라미터의 해시를 키로 `asset-cache/<blake3>.<ext>`에 원본을 저장.
+  같은 프롬프트/시드는 HTTP 호출 없이 재사용합니다.
+- **에셋**: 파일은 `assets/generated/`, 매니페스트에는 blake3 `hash`, `bytes`,
+  `provenance`(provider/model/prompt/seed)가 기록됩니다.
+- **UI**: 장면/캐릭터 인스펙터의 `GENERATE`(이미지·보이스), 진행률, 썸네일,
+  에셋 인스펙터 썸네일, 시스템 탭의 잡 목록.
+
+E2E 스모크:
+
+```bash
+# Python 서비스가 떠 있는 상태에서
+VITE_AIGM_SMOKE=1 pnpm app:dev
+# → Tauri 웹뷰가 이미지/보이스 잡을 실제로 큐에 넣고
+#   assets/generated/asset-smoke-{image.png,voice.wav}를 생성
+```
+
+Rust+Python 통합 테스트(서비스 필요):
+
+```bash
+pnpm test:integration
+```
+
+## AI 시나리오 & provider (S5)
+
+AI는 프로젝트 전체를 쓰지 않고 **ScriptPatch**만 반환합니다. Rust가 결과를 저장하고,
+스튜디오는 미리보기 후에만 프로젝트에 적용합니다.
+
+```json
+{
+  "summary": "...",
+  "entities": [{ "id": "char-ai-1", "kind": "character", "name": "...", "tags": [], "components": {} }],
+  "flow": {
+    "idHint": "flow-ai",
+    "name": "...",
+    "entryNodeId": "n1",
+    "nodes": [{ "id": "n1", "type": "line", "data": { "speaker": "char-ai-1", "text": "..." } }],
+    "edges": [{ "id": "e1", "from": "n1", "to": "n2" }]
+  }
+}
+```
+
+- `POST /api/v1/generate/script` — Pydantic과 Zod 양쪽에서 그래프까지 검증
+- provider: `mock`(결정론 템플릿) 또는 `llm`(OpenAI-compatible chat completions)
+- Rust `script` 잡이 결과를 `jobs.result`에 저장 (에셋 파일 없음)
+- 스튜디오 **AI 스토리** 탭: 프롬프트 → 생성 → Diff 미리보기 → 적용
+- 적용은 `applyScriptPatch` 순수 함수로 처리되며 **Undo 한 단계**로 되돌릴 수 있습니다.
+  - 기존 id 엔티티는 건너뜀, 플로우 id 충돌 시 suffix
+  - entry/edge는 스키마 검증을 통과한 패치만 적용
+
+실제 provider 활성화:
+
+```bash
+# LLM (Ollama / vLLM / OpenAI-compatible)
+AIGM_LLM_URL=http://127.0.0.1:11434/v1 AIGM_LLM_MODEL=qwen2.5:14b pnpm dev
+
+# ComfyUI 이미지 (API 포맷 워크플로우)
+AIGM_COMFYUI_URL=http://127.0.0.1:8188 \
+AIGM_COMFYUI_WORKFLOW=/path/to/workflow_api.json pnpm dev
+
+# OpenAI-compatible TTS
+AIGM_TTS_URL=http://127.0.0.1:8880/v1 AIGM_TTS_MODEL=tts-1 pnpm dev
+```
+
+- ComfyUI 워크플로우 플레이스홀더: `__PROMPT__`, `__SEED__`, `__WIDTH__`, `__HEIGHT__`
+- TTS는 `POST {url}/audio/speech`로 WAV를 받습니다.
+- 설정이 없으면 mock provider가 그대로 사용되며, `/api/v1/capabilities`가 현재
+  활성 provider를 보고합니다.
+- 실제 어댑터는 `httpx.MockTransport` 테스트로 계약을 검증했습니다. 라이브 서버
+  스모크는 각 백엔드가 준비된 환경에서 수행해야 합니다.
+
+## TCG 킷 (S6)
+
+`kit-tcg`는 VN 다음의 두 번째 장르 킷이며, 같은 커널/리플레이 위에서 동작합니다.
+
+- 카드 4종 · 플레이어당 10장 덱 · HP 20 · 마나 1→10
+- 커맨드: `tcg.start` · `tcg.playCard` · `tcg.attack` · `tcg.endTurn` · `tcg.restart`
+- 규칙: 소환된 유닛은 다음 턴부터 공격, 턴 시작 시 마나 증가·1장 드로우·준비 상태 갱신
+- 상태는 `world.resources["kit.tcg"]`, 셔플은 시드 RNG로 결정론적
+- UI: **TCG 데모** 탭에서 보드/핸드/공격 대상/로그를 조작
+- 테스트 8개: 시작, 소환, 마나 거부, 영웅 공격, 유닛 처치, 턴 전환, 승리, 리플레이
+
+## 웹 익스포트 (S6)
+
+`내보내기` 버튼은 현재 프로젝트를 **단일 HTML 파일**로 패키징합니다.
+
+- `pnpm build:player` → `@aigm/player` 빌드 → `apps/studio/public/player-template.html`
+- 스튜디오가 템플릿의 `__AIGM_PROJECT__`에 프로젝트 JSON을 주입
+- Tauri: `~/Documents/AI Game Maker/<slug>-<timestamp>.html`에 저장, Finder로 열기
+- 브라우저 모드: 파일 다운로드
+- 결과 HTML은 오프라인에서 VN을 실행합니다 (PixiJS + kit-vn + 프로젝트 포함)
+
+한계: 익스포트는 프로젝트 JSON을 포함하며, 이미지 임베드는 S7에서 추가되었습니다.
+오디오는 아직 HTML에 포함하지 않습니다.
+
+## TRPG / RPG 킷 (S7)
+
+**`kit-trpg`**
+- d20 + 속성 수정치 vs DC, 자연 20/1 크리티컬
+- HP · XP · 인벤토리 · 장면, 최근 판정 기록
+- 커맨드: `trpg.start` · `trpg.rollCheck` · `trpg.adjustHp` · `trpg.addItem` ·
+  `trpg.removeItem` · `trpg.setScene` · `trpg.awardXp` · `trpg.restart`
+- 테스트 6개
+
+**`kit-rpg`**
+- 턴 전투: 공격 · 강타(MP 3) · 회복 아이템 · 적 반격
+- XP/레벨업, 승리/패배
+- 커맨드: `rpg.start` · `rpg.attack` · `rpg.useSkill` · `rpg.useItem` · `rpg.restart`
+- 테스트 7개
+
+스튜디오의 **킷 데모** 탭에서 TCG/TRPG/RPG를 전환합니다. 세 킷 모두 같은 커널,
+시드 RNG, 스냅샷/리플레이 위에서 동작합니다.
+
+## 에셋 임베드 (S7)
+
+- 생성된 이미지 에셋을 Pixi 스테이지가 로드합니다: 배경은 전체 화면, 캐릭터는 카드 상단 배너
+- 스튜디오 프리뷰와 익스포트 플레이어가 같은 `assetId`를 사용합니다.
+- 익스포트 페이로드가 `{project, assets}`로 확장되어 이미지가 data URL로 HTML에 포함됩니다.
+- 검증: 이미지 생성 → 매니페스트/엔티티 연결 → 단일 HTML 익스포트 → 오프라인에서 이미지 표시
+- 오디오 임베드/재생은 아직 없습니다.
+
+## 보이스 & 오디오 (S8)
+
+- 라인 노드 인스펙터의 **이 줄 보이스 생성**이 현재 대사 텍스트로 voice 잡을 실행합니다.
+- 결과는 `data.voiceAssetId`와 에셋 매니페스트(provider/model/prompt/seed)에 기록됩니다.
+- 스튜디오 프리뷰와 익스포트 플레이어가 해당 보이스를 자동 재생합니다.
+  - `voiceAssetId`가 바뀔 때만 재생하며, 이전 오디오는 중지합니다.
+  - 브라우저 autoplay 정책으로 첫 라인은 사용자 상호작용 전까지 재생이 막힐 수 있습니다.
+- 익스포트 HTML에는 이미지와 오디오가 **data URL**로 함께 포함됩니다.
+- BGM/SFX 믹싱과 볼륨 UI는 아직 없습니다.
+
+## TCG AI 상대 (S8)
+
+- `createTcgRuntime({ autoOpponent: true })`가 결정론적 그리디 AI 시스템을 등록합니다.
+- AI는 한 틱에 한 행동: 마나가 되는 카드 소환 → 준비된 유닛 공격 → 턴 종료.
+- 스튜디오 TCG 데모에 **AI 상대** 토글을 추가했고, 켜면 새 게임부터 적용됩니다.
+- 테스트: AI가 실제로 행동하고 턴을 플레이어에게 돌려주는지 검증.
+
+## 프로젝트 연결 & 믹서 (S9)
+
+**TCG 덱**
+- `settings.kits.tcg.playerDeck`에 저장됩니다 (Zod 스키마 + 기본 10장).
+- TCG 데모의 **덱 편집**에서 카드 수를 조절하면 프로젝트가 dirty/undo 대상이 됩니다.
+- 새 게임은 현재 덱을 사용하고, AI 상대도 같은 덱을 사용합니다. 최소 5장이 필요합니다.
+
+**오디오**
+- `settings.audio` (master/bgm/voice, 0..1)가 프로젝트에 저장됩니다.
+- `VnAudio` 믹서가 BGM 루프와 라인 보이스를 관리하며, 볼륨 변경이 즉시 반영됩니다.
+- 프리뷰 사이드 패널에 볼륨 슬라이더가 있습니다.
+- 장면 인스펙터에서 BGM 에셋을 선택하고, GENERATE에서 BGM을 생성할 수 있습니다.
+- 익스포트 플레이어도 같은 볼륨 설정을 사용합니다.
+
+## AI 서비스 사용자 지정 (S10)
+
+시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
+
+- Base URL (기본 `http://127.0.0.1:8787`)
+- 앱 시작 시 번들 Python 사이드카 자동 실행 여부
+- LLM: `auto` / OpenAI-compatible / mock, URL·모델·API 키
+- 이미지: `auto` / ComfyUI / mock, ComfyUI URL·워크플로우 파일
+- TTS: `auto` / OpenAI-compatible / mock, URL·모델·보이스·API 키
+
+설정은 `~/Library/Application Support/dev.aigm.studio/generation.json`에 저장되고,
+Python 사이드카가 `AIGM_CONFIG_PATH`로 읽습니다. `auto`는 기존 환경변수 동작을 유지하고,
+`mock`은 실제 백엔드 설정이 있어도 mock을 강제합니다.
+
+- Base URL 변경은 생성/헬스 요청에 즉시 적용됩니다.
+- 자동 시작과 사이드카 포트는 다음 앱 실행부터 반영됩니다.
+- Base URL이 원격 호스트이면 로컬 사이드카를 시작하지 않습니다.
+- 설정 UI의 **연결 테스트**가 `/health`와 `/api/v1/capabilities`를 확인합니다.
+
+## 패키징 (S9)
+
+```bash
+pnpm build:app
+# apps/desktop/src-tauri/target/release/bundle/macos/AI Game Maker.app
+
+# 빠른 확인용 (릴리스 최적화 생략)
+pnpm build:app:debug
+```
+
+`build:app`은 `tools/rust-objcopy`를 PATH 앞에 두어, Homebrew Rust의 깨진
+`rust-objcopy` 심볼릭 링크 문제를 우회합니다. LLVM이 필요합니다(`brew install llvm`).
+
+- 현재 번들은 서명/노타리제이션 없이 생성됩니다(로컬 실행용).
+- 패키징 앱은 시작 시 번들된 Python 사이드카를 자동 실행합니다.
+
+### Python 사이드카
+
+```bash
+pnpm build:sidecar
+# 결과: apps/desktop/src-tauri/binaries/aigm-gen-<triple>
+
+# 실행 (앱과 별도 프로세스)
+./apps/desktop/src-tauri/binaries/aigm-gen-aarch64-apple-darwin
+```
+
+사이드카는 `127.0.0.1:8787`에서 `/health`와 생성 API를 제공하며, 패키징 앱이 시작될 때
+자동으로 실행됩니다. 이미 8787 포트에 서비스가 떠 있으면(예: `pnpm gen:dev`) 그대로
+재사용합니다. 수동 실행도 가능합니다.
+
+## 실행
+
+```bash
+pnpm install
+uv sync --project services/gen
+pnpm dev
+```
+
+- Python 생성 서비스: `http://127.0.0.1:8787` (`/health`, `/api/v1/capabilities`)
+- Tauri 앱 → Vite `http://localhost:5173`
+- S1 하네스가 부팅 시 데모 프로젝트를 저장/로드하고 커널 리플레이를 검증
+  - Tauri: `~/Library/Application Support/dev.aigm.studio/projects/demo`
+  - 브라우저: 메모리 파일시스템으로 폴백
+- 앱을 열면 **스토리** 탭에서 대사 테이블을 편집하고, **프리뷰** 탭에서 “프리뷰 반영”으로
+  플레이할 수 있습니다.
+- 인스펙터의 **GENERATE**는 Python 서비스가 필요합니다. `pnpm dev`가 함께 실행하며,
+  결과물은 프로젝트 `assets/generated/`에 저장됩니다.
+
+## 스크립트
+
+| 명령 | 설명 |
+| --- | --- |
+| `pnpm dev` | 생성 서비스 + 데스크탑 앱 |
+| `pnpm gen:dev` | Python 생성 서비스만 |
+| `pnpm app:dev` | Tauri 앱만 |
+| `pnpm build` | 워크스페이스 전체 빌드 (플레이어 템플릿 포함) |
+| `pnpm build:player` | 익스포트용 단일 HTML 플레이어 빌드 |
+| `pnpm check` | TS 타입체크 + `cargo check` + ruff |
+| `pnpm test` | 엔진/프로젝트 vitest + pytest + cargo test |
+| `pnpm test:py` / `pnpm test:rust` | 개별 테스트 |
+| `pnpm test:integration` | Rust→Python 통합 테스트 (Python 서비스 필요) |
+| `pnpm tauri <cmd>` | Tauri CLI |
+
+## 완료 기준
+
+S1:
+
+- [x] Zod 프로젝트 모델: meta/settings/entities/flows/assets
+- [x] 마이그레이션 레지스트리 + 미래 버전 거부
+- [x] 디렉터리 직렬화/역직렬화 + 정규화 + 중복 id 검증
+- [x] Rust 원자적 쓰기/읽기, `.bak` 백업, 경로 검증
+- [x] 결정론적 커널: seeded RNG, external/system 커맨드 로그, 스냅샷
+- [x] 리플레이 해시 검증 + 중간 스냅샷 재개
+
+S2:
+
+- [x] `kit-vn` 노드 실행(line/choice/end/bg/set/jump) + 뷰 모델
+- [x] 선택지 분기와 `vars` 기록, 잘못된 선택 거부
+- [x] 결정론적 선택 경로 리플레이
+- [x] PixiJS StageView: 배경/캐릭터/대화/선택지/엔딩
+- [x] 스테이지 클릭·Space·숫자키 + 접근 가능한 DOM 선택지 버튼
+
+S3:
+
+- [x] 프로젝트 트리: 엔티티·플로우·에셋 + 생성 버튼
+- [x] 대사 테이블 인라인 편집, 라인 삽입, 노드 삭제·재연결
+- [x] 인스펙터: VN 컴포넌트, 노드 타입별 필드, 에셋 provenance
+- [x] Undo/Redo(병합 포함) + `⌘S` 저장, dirty 표시
+- [x] 편집 내용을 프리뷰에 반영하는 명시적 재시작
+- [x] 테스트: kernel 13 · project 18 · kit-vn 8
+
+S4:
+
+- [x] Python 결정론적 mock provider (PNG/WAV) + 3개 생성 엔드포인트
+- [x] Rust SQLite 잡 큐: 상태/진행률/취소, 프롬프트 캐시
+- [x] blake3 에셋 저장 + 매니페스트 provenance
+- [x] 스튜디오 생성 UI: 이미지·보이스, 진행률, 썸네일, 잡 목록
+- [x] E2E 검증: Tauri 웹뷰 → Rust 큐 → Python → PNG/WAV + 캐시 히트
+- [x] 테스트: python 9 · rust 9 (+2 integration)
+
+S5:
+
+- [x] `ScriptPatch` 스키마 (Python/Zod) + 노드·엣지·entry 검증
+- [x] mock/LLM 시나리오 provider, 502 오류 처리
+- [x] Rust `script` 잡 + 통합 테스트
+- [x] AI 스토리 탭: 프롬프트, Diff 미리보기, 적용 + Undo
+- [x] ComfyUI/TTS 어댑터 + capability 보고 + mock transport 테스트
+- [x] E2E 검증: Tauri 웹뷰에서 image/voice/script 잡 모두 succeeded
+- [x] 테스트: python 19 · schema 7 · project 24 · rust 9 (+3 integration)
+
+S6:
+
+- [x] `kit-tcg` 규칙(턴/마나/소환/공격/승리) + 뷰 모델 + 테스트 8개
+- [x] **TCG 데모** 탭: 보드, 핸드, 공격 대상 선택, 로그
+- [x] 단일 HTML 플레이어 빌드 + 인라인 스크립트/스타일
+- [x] Rust `export_project`/`open_export` (원자적 쓰기, 경로 검증)
+- [x] E2E: 익스포트 HTML을 브라우저에서 열어 VN 플레이 확인
+- [x] 테스트: engine 13 · schema 7 · project 24 · kit-vn 8 · kit-tcg 8 · python 19 · rust 12 (+3 integration)
+
+S7:
+
+- [x] `kit-trpg`: d20 판정/크리티컬, 시트, HP/XP/인벤토리/장면 + 테스트 6개
+- [x] `kit-rpg`: 턴 전투, 스킬/아이템, XP/레벨, 승리/패배 + 테스트 7개
+- [x] **킷 데모** 탭(TCG/TRPG/RPG) 그룹화
+- [x] 생성 이미지 프리뷰 로딩 (배경/캐릭터)
+- [x] 익스포트 HTML에 이미지 data URL 임베드
+- [x] E2E: 생성 이미지가 포함된 익스포트를 오프라인에서 재생
+- [x] 테스트: engine 13 · schema 7 · project 24 · kit-vn 9 · kit-tcg 8 · kit-trpg 6 · kit-rpg 7 · python 19 · rust 12 (+3 integration)
+
+S8:
+
+- [x] 라인별 보이스 생성 → `voiceAssetId` + 매니페스트 기록
+- [x] 프리뷰/익스포트에서 보이스 자동 재생 (에셋 변경 시)
+- [x] 익스포트 HTML에 WAV data URL 임베드
+- [x] `project_asset_preview`가 오디오 MIME 반환
+- [x] TCG 그리디 AI 상대 + `AI 상대` 토글 + 테스트
+- [x] E2E: 이미지+보이스가 포함된 익스포트를 오프라인 재생
+- [x] 테스트: engine 13 · schema 7 · project 24 · kit-vn 10 · kit-tcg 9 · kit-trpg 6 · kit-rpg 7 · python 19 · rust 13 (+3 integration)
+
+S9:
+
+- [x] TCG 덱을 프로젝트 설정에 저장 + 덱 편집 UI + AI 상대 공유
+- [x] `settings.audio`와 `VnAudio` 믹서 (BGM 루프/보이스/볼륨)
+- [x] 장면 BGM 에셋 선택 + BGM 생성 버튼
+- [x] 프리뷰 볼륨 슬라이더 + 익스포트 반영
+- [x] macOS `.app` 번들 빌드
+- [x] 테스트: engine 13 · schema 7 · project 24 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 19 · rust 13 (+3 integration)
+
+S10:
+
+- [x] 앱 레벨 생성 서비스 설정 (Base URL, 자동 시작, provider, 키)
+- [x] Python 런타임 설정 파일 + provider 선택 (auto/mock/comfyui/openai/llm)
+- [x] 시스템 탭 설정 UI + 연결 테스트 (health/capabilities)
+- [x] 사이드카에 설정 경로/포트 전달, 외부 URL이면 로컬 사이드카 생략
+- [x] 테스트: engine 13 · schema 7 · project 24 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 23 · rust 17 (+3 integration)
+
+## 참고
+
+- 개발 편의를 위해 `tauri.conf.json`의 CSP는 `null`입니다. 배포 전에 조여야 합니다.
+- S10에서 Python 사이드카 번들, TCG 카드 편집기, 서명/노타리제이션을 추가합니다.

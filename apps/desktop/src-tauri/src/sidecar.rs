@@ -1,0 +1,122 @@
+use std::io::Write;
+use std::net::{SocketAddr, TcpStream};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use tauri::{AppHandle, Manager, Runtime};
+use tauri_plugin_shell::process::{CommandChild, CommandEvent};
+use tauri_plugin_shell::ShellExt;
+
+pub struct SidecarState {
+    child: Mutex<Option<CommandChild>>,
+}
+
+fn service_is_up(port: u16) -> bool {
+    let address: SocketAddr = ([127, 0, 0, 1], port).into();
+    TcpStream::connect_timeout(&address, Duration::from_millis(250)).is_ok()
+}
+
+/// Starts the bundled Python generation service unless something is already
+/// listening on the port (for example the `pnpm dev` uvicorn process).
+pub fn start<R: Runtime>(app: &AppHandle<R>) {
+    let settings_path = match crate::settings::default_path(app) {
+        Ok(path) => path,
+        Err(error) => {
+            eprintln!("[gen] cannot resolve settings path: {error}");
+            return;
+        }
+    };
+    let settings = crate::settings::read_from(&settings_path);
+    if !settings.auto_start_sidecar {
+        eprintln!("[gen] sidecar auto-start disabled");
+        return;
+    }
+
+    let parsed = match url::Url::parse(&settings.base_url) {
+        Ok(url) => url,
+        Err(error) => {
+            eprintln!("[gen] invalid generation service URL: {error}");
+            return;
+        }
+    };
+    let host = parsed.host_str().unwrap_or("");
+    if host != "127.0.0.1" && host != "localhost" {
+        eprintln!("[gen] external generation service configured; not starting sidecar");
+        return;
+    }
+    let port = parsed.port().unwrap_or(8787);
+    if service_is_up(port) {
+        eprintln!("[gen] existing generation service detected on :{port}");
+        return;
+    }
+
+    let command = match app.shell().sidecar("aigm-gen") {
+        Ok(command) => command
+            .env("AIGM_PARENT_PID", std::process::id().to_string())
+            .env("AIGM_GEN_PORT", port.to_string())
+            .env(
+                "AIGM_CONFIG_PATH",
+                settings_path.to_string_lossy().to_string(),
+            ),
+        Err(error) => {
+            eprintln!("[gen] sidecar is not available: {error}");
+            return;
+        }
+    };
+
+    let (mut receiver, child) = match command.spawn() {
+        Ok(pair) => pair,
+        Err(error) => {
+            eprintln!("[gen] failed to spawn sidecar: {error}");
+            return;
+        }
+    };
+
+    app.manage(SidecarState {
+        child: Mutex::new(Some(child)),
+    });
+    eprintln!("[gen] sidecar started on :{port}");
+
+    let log_path = app.path().app_data_dir().ok().map(|dir| {
+        let _ = std::fs::create_dir_all(&dir);
+        dir.join("gen-sidecar.log")
+    });
+
+    tauri::async_runtime::spawn(async move {
+        while let Some(event) = receiver.recv().await {
+            match event {
+                CommandEvent::Stdout(line) | CommandEvent::Stderr(line) => {
+                    let text = String::from_utf8_lossy(&line).to_string();
+                    eprintln!("[gen] {text}");
+                    if let Some(path) = &log_path {
+                        if let Ok(mut file) = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(path)
+                        {
+                            let _ = writeln!(file, "{text}");
+                        }
+                    }
+                }
+                CommandEvent::Terminated(payload) => {
+                    eprintln!("[gen] sidecar terminated: {payload:?}");
+                    break;
+                }
+                CommandEvent::Error(error) => {
+                    eprintln!("[gen] sidecar error: {error}");
+                }
+                _ => {}
+            }
+        }
+    });
+}
+
+pub fn stop<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(state) = app.try_state::<SidecarState>() {
+        if let Ok(mut guard) = state.child.lock() {
+            if let Some(child) = guard.take() {
+                let _ = child.kill();
+            }
+        }
+    }
+}

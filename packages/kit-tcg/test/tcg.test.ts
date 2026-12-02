@@ -1,0 +1,218 @@
+import { verifyReplay } from "@aigm/engine";
+import { describe, expect, it } from "vitest";
+import {
+  STARTER_DECK,
+  createTcgRuntime,
+  getTcgResource,
+  selectTcgView,
+  type CardInstance,
+  type TcgRuntime,
+} from "../src";
+
+function started(seed = 3): TcgRuntime {
+  const runtime = createTcgRuntime({ seed });
+  runtime.kernel.enqueue({ type: "tcg.start" });
+  runtime.kernel.step();
+  return runtime;
+}
+
+function dispatch(runtime: TcgRuntime, type: string, payload?: unknown) {
+  runtime.kernel.enqueue({ type, payload });
+  runtime.kernel.step();
+}
+
+function match(runtime: TcgRuntime) {
+  return getTcgResource(runtime.kernel.state).match;
+}
+
+function card(defId: string, instanceId: string, ready = true): CardInstance {
+  return { instanceId, defId, damage: 0, ready };
+}
+
+describe("kit-tcg", () => {
+  it("starts a deterministic match with hands, decks and mana", () => {
+    const runtime = started();
+    const view = selectTcgView(runtime.kernel.state);
+    const state = match(runtime);
+
+    expect(view.status).toBe("playing");
+    expect(view.turn).toBe(1);
+    expect(view.activePlayer).toBe("p1");
+    expect(view.players.map((player) => player.handCount)).toEqual([4, 4]);
+    expect(state.players["p1"]?.deck).toHaveLength(STARTER_DECK.length - 4);
+    expect(state.players["p2"]?.deck).toHaveLength(STARTER_DECK.length - 4);
+    expect(view.players.every((player) => player.hp === 20)).toBe(true);
+    expect(view.players.every((player) => player.mana === 1)).toBe(true);
+  });
+
+  it("plays an affordable card and spends mana", () => {
+    const runtime = started();
+    const state = match(runtime);
+    const player = state.players["p1"];
+    if (!player) throw new Error("missing player");
+    player.hand.push(card("scout", "test-scout"));
+    player.mana = 1;
+
+    dispatch(runtime, "tcg.playCard", { handIndex: player.hand.length - 1 });
+
+    expect(player.mana).toBe(0);
+    expect(player.board).toHaveLength(1);
+    expect(player.board[0]?.instanceId).toBe("test-scout");
+    expect(player.board[0]?.ready).toBe(false);
+  });
+
+  it("rejects a card that costs more than available mana", () => {
+    const runtime = started();
+    const state = match(runtime);
+    const player = state.players["p1"];
+    if (!player) throw new Error("missing player");
+    player.hand = [card("titan", "test-titan")];
+    player.mana = 1;
+
+    dispatch(runtime, "tcg.playCard", { handIndex: 0 });
+
+    expect(player.board).toHaveLength(0);
+    expect(player.mana).toBe(1);
+    expect(
+      runtime.kernel.eventLog.some((record) => record.event.type === "tcg.invalid"),
+    ).toBe(true);
+  });
+
+  it("attacks the enemy hero and exhausts the attacker", () => {
+    const runtime = started();
+    const state = match(runtime);
+    const p1 = state.players["p1"];
+    const p2 = state.players["p2"];
+    if (!p1 || !p2) throw new Error("missing player");
+    p1.board = [card("striker", "a1")];
+    p2.hp = 20;
+
+    dispatch(runtime, "tcg.attack", { attackerId: "a1", target: "hero" });
+
+    expect(p2.hp).toBe(16);
+    expect(p1.board[0]?.ready).toBe(false);
+  });
+
+  it("kills a damaged enemy unit", () => {
+    const runtime = started();
+    const state = match(runtime);
+    const p1 = state.players["p1"];
+    const p2 = state.players["p2"];
+    if (!p1 || !p2) throw new Error("missing player");
+    p1.board = [card("striker", "a1")];
+    const guard = card("guard", "g1");
+    guard.damage = 2;
+    p2.board = [guard];
+
+    dispatch(runtime, "tcg.attack", {
+      attackerId: "a1",
+      target: { instanceId: "g1" },
+    });
+
+    expect(p2.board).toHaveLength(0);
+    expect(p2.discard.map((entry) => entry.instanceId)).toEqual(["g1"]);
+  });
+
+  it("switches turns, draws and refreshes the new active board", () => {
+    const runtime = started();
+    const state = match(runtime);
+    const p2 = state.players["p2"];
+    if (!p2) throw new Error("missing player");
+    p2.board = [card("guard", "g1", false)];
+
+    dispatch(runtime, "tcg.endTurn");
+
+    const view = selectTcgView(runtime.kernel.state);
+    expect(view.activePlayer).toBe("p2");
+    expect(view.turn).toBe(2);
+    expect(p2.mana).toBe(2);
+    expect(p2.hand).toHaveLength(5);
+    expect(p2.deck).toHaveLength(5);
+    expect(p2.board[0]?.ready).toBe(true);
+  });
+
+  it("ends the match when a hero reaches zero", () => {
+    const runtime = started();
+    const state = match(runtime);
+    const p1 = state.players["p1"];
+    const p2 = state.players["p2"];
+    if (!p1 || !p2) throw new Error("missing player");
+    p1.board = [card("striker", "a1")];
+    p2.hp = 1;
+
+    dispatch(runtime, "tcg.attack", { attackerId: "a1", target: "hero" });
+
+    const view = selectTcgView(runtime.kernel.state);
+    expect(view.status).toBe("ended");
+    expect(view.winner).toBe("p1");
+  });
+
+  it("uses a project-provided deck", () => {
+    const runtime = createTcgRuntime({
+      seed: 3,
+      playerDeck: ["scout", "scout", "scout", "scout", "scout", "scout"],
+    });
+    runtime.kernel.enqueue({ type: "tcg.start" });
+    runtime.kernel.step();
+
+    const state = match(runtime);
+    expect(state.players["p1"]?.hand.map((card) => card.defId)).toEqual([
+      "scout",
+      "scout",
+      "scout",
+      "scout",
+    ]);
+    expect(state.players["p1"]?.deck).toHaveLength(2);
+  });
+
+  it("falls back to the starter deck for unknown cards", () => {
+    const runtime = createTcgRuntime({ seed: 3, playerDeck: ["not-a-card"] });
+    runtime.kernel.enqueue({ type: "tcg.start" });
+    runtime.kernel.step();
+    expect(match(runtime).players["p1"]?.hand).toHaveLength(4);
+  });
+
+  it("lets the AI opponent act and end its turn", () => {
+    const runtime = createTcgRuntime({ seed: 3, autoOpponent: true });
+    runtime.kernel.enqueue({ type: "tcg.start" });
+    runtime.kernel.step();
+
+    dispatch(runtime, "tcg.endTurn");
+    for (let index = 0; index < 60; index += 1) {
+      const state = match(runtime);
+      if (state.status !== "playing" || state.activePlayer === "p1") break;
+      runtime.kernel.step();
+    }
+
+    const view = selectTcgView(runtime.kernel.state);
+    const state = match(runtime);
+    expect(view.activePlayer === "p1" || view.status === "ended").toBe(true);
+    expect(
+      state.log.some((line) => line.startsWith("상대:")),
+    ).toBe(true);
+  });
+
+  it("is deterministic and replays the command log", () => {
+    const first = started(9);
+    const second = started(9);
+    expect(first.kernel.hash()).toBe(second.kernel.hash());
+
+    const initial = createTcgRuntime({ seed: 9 }).kernel.snapshot();
+    const runtime = createTcgRuntime({ seed: 9 });
+    runtime.kernel.enqueue({ type: "tcg.start" });
+    runtime.kernel.step();
+    dispatch(runtime, "tcg.endTurn");
+    dispatch(runtime, "tcg.endTurn");
+
+    const verification = verifyReplay(
+      {
+        snapshot: initial,
+        commands: runtime.kernel.commandLog,
+        endTick: runtime.kernel.tick,
+      },
+      runtime.kernel.hash(),
+      { reducers: runtime.reducers },
+    );
+    expect(verification.ok).toBe(true);
+  });
+});

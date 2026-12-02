@@ -1,0 +1,22 @@
+#!/bin/sh
+# Cargo's release profile on some Homebrew Rust builds looks for `rust-objcopy`,
+# which is a broken symlink unless LLVM is installed at /opt/llvm. Point it at
+# whatever llvm-objcopy is available instead.
+set -eu
+
+for candidate in \
+  /opt/homebrew/opt/llvm/bin/llvm-objcopy \
+  /usr/local/opt/llvm/bin/llvm-objcopy \
+  /opt/llvm/bin/llvm-objcopy
+do
+  if [ -x "$candidate" ]; then
+    exec "$candidate" "$@"
+  fi
+done
+
+if command -v llvm-objcopy >/dev/null 2>&1; then
+  exec llvm-objcopy "$@"
+fi
+
+echo "rust-objcopy: llvm-objcopy was not found. Install LLVM (brew install llvm)." >&2
+exit 1
