@@ -31,9 +31,7 @@ export interface JobRecord {
   updatedAt: number;
 }
 
-export function isAssetResult(
-  result: JobResult | null,
-): result is GeneratedAssetResult {
+export function isAssetResult(result: JobResult | null): result is GeneratedAssetResult {
   return result !== null && "logicalPath" in result;
 }
 
@@ -62,9 +60,6 @@ export function cancelJob(id: string): Promise<JobRecord> {
   return invoke<JobRecord>("job_cancel", { id });
 }
 
-export function fetchAssetPreview(
-  root: string,
-  logicalPath: string,
-): Promise<string | null> {
+export function fetchAssetPreview(root: string, logicalPath: string): Promise<string | null> {
   return invoke<string | null>("project_asset_preview", { root, logicalPath });
 }

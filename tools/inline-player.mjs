@@ -14,14 +14,11 @@ if (!existsSync(indexPath)) {
 
 let html = readFileSync(indexPath, "utf8");
 
-html = html.replace(
-  /<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g,
-  (_match, href) => {
-    const file = resolve(dist, href.replace(/^\//, ""));
-    if (!existsSync(file)) return "";
-    return `<style>\n${readFileSync(file, "utf8")}\n</style>`;
-  },
-);
+html = html.replace(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_match, href) => {
+  const file = resolve(dist, href.replace(/^\//, ""));
+  if (!existsSync(file)) return "";
+  return `<style>\n${readFileSync(file, "utf8")}\n</style>`;
+});
 
 html = html.replace(
   /<script[^>]*type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g,
@@ -54,6 +51,4 @@ mkdirSync(studioPublic, { recursive: true });
 const template = resolve(studioPublic, "player-template.html");
 writeFileSync(template, html);
 
-console.log(
-  `player template: ${(html.length / 1024).toFixed(0)} kB -> ${template}`,
-);
+console.log(`player template: ${(html.length / 1024).toFixed(0)} kB -> ${template}`);

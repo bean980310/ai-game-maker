@@ -132,14 +132,7 @@ export const FlowSchema = z.object({
 
 export type Flow = z.infer<typeof FlowSchema>;
 
-export const AssetKindSchema = z.enum([
-  "image",
-  "voice",
-  "music",
-  "sfx",
-  "font",
-  "other",
-]);
+export const AssetKindSchema = z.enum(["image", "voice", "music", "sfx", "font", "other"]);
 
 export type AssetKind = z.infer<typeof AssetKindSchema>;
 

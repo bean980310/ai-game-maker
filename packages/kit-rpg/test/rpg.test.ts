@@ -1,11 +1,6 @@
 import { verifyReplay } from "@aigm/engine";
 import { describe, expect, it } from "vitest";
-import {
-  createRpgRuntime,
-  getRpgState,
-  selectRpgView,
-  type RpgRuntime,
-} from "../src";
+import { createRpgRuntime, getRpgState, selectRpgView, type RpgRuntime } from "../src";
 
 function started(seed = 4): RpgRuntime {
   const runtime = createRpgRuntime({ seed });

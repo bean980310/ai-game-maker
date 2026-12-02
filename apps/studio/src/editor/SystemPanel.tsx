@@ -9,7 +9,13 @@ import {
   type HealthResponse,
 } from "../lib/generation";
 import { runHarness, type HarnessReport } from "../lib/harness";
-import { cancelJob, isAssetResult, isScriptResult, listJobs, type JobRecord } from "../lib/jobs";
+import {
+  cancelJob,
+  isAssetResult,
+  isScriptResult,
+  listJobs,
+  type JobRecord,
+} from "../lib/jobs";
 import { GenerationSettingsPanel } from "./GenerationSettingsPanel";
 
 type PingResponse = {
@@ -21,9 +27,7 @@ type PingResponse = {
 };
 
 type Result<T> =
-  | { state: "checking" }
-  | { state: "ok"; data: T }
-  | { state: "error"; error: string };
+  { state: "checking" } | { state: "ok"; data: T } | { state: "error"; error: string };
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -210,8 +214,8 @@ function JobsPanel() {
           <span className="eyebrow">S4 jobs</span>
           <h3>생성 작업 큐</h3>
           <p>
-            Rust가 소유한 SQLite 큐입니다. Python mock provider 호출, 에셋 저장,
-            프롬프트 캐시를 3초마다 반영합니다.
+            Rust가 소유한 SQLite 큐입니다. Python mock provider 호출, 에셋 저장, 프롬프트 캐시를
+            3초마다 반영합니다.
           </p>
         </div>
         <button
@@ -224,9 +228,7 @@ function JobsPanel() {
         </button>
       </div>
 
-      {!isTauri() && (
-        <p className="card-note">잡 큐는 데스크탑 앱에서만 동작합니다.</p>
-      )}
+      {!isTauri() && <p className="card-note">잡 큐는 데스크탑 앱에서만 동작합니다.</p>}
       {error && <p className="lab-error">{error}</p>}
 
       <div className="jobs-table">
@@ -289,37 +291,43 @@ export function SystemPanel() {
     };
   }, []);
 
-  const runChecks = useCallback(async (initial = false) => {
-    setPing({ state: "checking" });
-    setHealth({ state: "checking" });
+  const runChecks = useCallback(
+    async (initial = false) => {
+      setPing({ state: "checking" });
+      setHealth({ state: "checking" });
 
-    if (!isTauri()) {
-      setPing({
-        state: "error",
-        error: "브라우저 모드입니다. Rust IPC는 `pnpm dev`의 데스크탑 앱에서만 동작합니다.",
-      });
-    } else {
-      try {
-        setPing({ state: "ok", data: await invoke<PingResponse>("ping", { name: "studio" }) });
-      } catch (error) {
-        setPing({ state: "error", error: errorMessage(error) });
+      if (!isTauri()) {
+        setPing({
+          state: "error",
+          error: "브라우저 모드입니다. Rust IPC는 `pnpm dev`의 데스크탑 앱에서만 동작합니다.",
+        });
+      } else {
+        try {
+          setPing({
+            state: "ok",
+            data: await invoke<PingResponse>("ping", { name: "studio" }),
+          });
+        } catch (error) {
+          setPing({ state: "error", error: errorMessage(error) });
+        }
       }
-    }
 
-    try {
-      // The bundled Python sidecar can take a few seconds to extract on first
-      // launch, so the initial check retries longer than a manual refresh.
-      setHealth({
-        state: "ok",
-        data: await checkHealth(
-          settings?.baseUrl ?? DEFAULT_GENERATION_SETTINGS.baseUrl,
-          initial ? 40 : 8,
-        ),
-      });
-    } catch (error) {
-      setHealth({ state: "error", error: errorMessage(error) });
-    }
-  }, [settings?.baseUrl]);
+      try {
+        // The bundled Python sidecar can take a few seconds to extract on first
+        // launch, so the initial check retries longer than a manual refresh.
+        setHealth({
+          state: "ok",
+          data: await checkHealth(
+            settings?.baseUrl ?? DEFAULT_GENERATION_SETTINGS.baseUrl,
+            initial ? 40 : 8,
+          ),
+        });
+      } catch (error) {
+        setHealth({ state: "error", error: errorMessage(error) });
+      }
+    },
+    [settings],
+  );
 
   const runS1 = useCallback(async () => {
     setHarness({ state: "checking" });
@@ -341,11 +349,7 @@ export function SystemPanel() {
   return (
     <div className="system-panel">
       <div className="system-actions">
-        <button
-          type="button"
-          className="ghost-button"
-          onClick={() => void runChecks()}
-        >
+        <button type="button" className="ghost-button" onClick={() => void runChecks()}>
           서비스 다시 확인
         </button>
       </div>
@@ -443,9 +447,7 @@ export function SystemPanel() {
         />
       ) : (
         <section className="settings-panel">
-          <p className="card-note">
-            AI 서비스 설정은 데스크탑 앱에서 변경할 수 있습니다.
-          </p>
+          <p className="card-note">AI 서비스 설정은 데스크탑 앱에서 변경할 수 있습니다.</p>
         </section>
       )}
 
@@ -456,8 +458,8 @@ export function SystemPanel() {
             <h3>프로젝트 → 파일 → 커널 리플레이</h3>
             <p>
               데모 프로젝트를 별도 디렉터리에 저장·로드한 뒤, 같은 커맨드 로그로 커널을
-              재실행하고 월드 해시가 일치하는지 확인합니다. 편집 중인 프로젝트는
-              건드리지 않습니다.
+              재실행하고 월드 해시가 일치하는지 확인합니다. 편집 중인 프로젝트는 건드리지
+              않습니다.
             </p>
           </div>
           <button

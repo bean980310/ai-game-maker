@@ -71,8 +71,8 @@ function ScriptPreview({
 
       <p className="ai-diff-note">
         적용 시 새 플로우 <strong>1</strong>개, 새 엔티티 <strong>{added.length}</strong>개가
-        추가됩니다. {skipped > 0 && `기존 id ${skipped}개는 건너뜁니다.`} 적용 전에는
-        프로젝트가 바뀌지 않습니다.
+        추가됩니다. {skipped > 0 && `기존 id ${skipped}개는 건너뜁니다.`} 적용 전에는 프로젝트가
+        바뀌지 않습니다.
       </p>
 
       <div className="ai-section">
@@ -229,8 +229,8 @@ export function AiStoryPanel({ project, onApply }: AiStoryPanelProps) {
         <div className="ai-hint-block">
           <span className="field-label">동작 방식</span>
           <p className="inspector-hint">
-            Python이 LLM(OpenAI-compatible) 또는 mock provider로 패치를 만들고, Rust 큐가
-            결과를 검증해 전달합니다. 적용은 Undo 가능한 편집 연산으로 처리됩니다.
+            Python이 LLM(OpenAI-compatible) 또는 mock provider로 패치를 만들고, Rust 큐가 결과를
+            검증해 전달합니다. 적용은 Undo 가능한 편집 연산으로 처리됩니다.
           </p>
         </div>
       </section>

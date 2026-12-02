@@ -8,10 +8,7 @@ const PLACEHOLDER = "__AIGM_PROJECT__";
  * Fetches the prebuilt single-file player and embeds the project document.
  * `pnpm build:player` generates `public/player-template.html`.
  */
-export async function buildExportHtml(
-  project: Project,
-  root: string,
-): Promise<string> {
+export async function buildExportHtml(project: Project, root: string): Promise<string> {
   const response = await fetch(`${import.meta.env.BASE_URL}player-template.html`, {
     cache: "no-cache",
   });
@@ -28,14 +25,11 @@ export async function buildExportHtml(
   const assets: Record<string, string> = {};
   if (isTauri() && root) {
     const supported = project.assets.filter(
-      (asset) =>
-        asset.kind === "image" || asset.kind === "voice" || asset.kind === "music",
+      (asset) => asset.kind === "image" || asset.kind === "voice" || asset.kind === "music",
     );
     const entries = await Promise.all(
       supported.map(async (asset) => {
-        const url = await fetchAssetPreview(root, asset.logicalPath).catch(
-          () => null,
-        );
+        const url = await fetchAssetPreview(root, asset.logicalPath).catch(() => null);
         return url ? ([asset.id, url] as const) : null;
       }),
     );
@@ -77,10 +71,7 @@ function download(html: string, name: string): void {
   }, 1000);
 }
 
-export async function exportProject(
-  html: string,
-  name: string,
-): Promise<ExportResult> {
+export async function exportProject(html: string, name: string): Promise<ExportResult> {
   if (isTauri()) {
     const path = await invoke<string>("export_project", { html, name });
     return { path, downloaded: false };

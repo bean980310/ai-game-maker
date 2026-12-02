@@ -13,7 +13,11 @@ interface GenerationPanelProps {
   onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
 }
 
-function defaultPrompt(entity: Entity, isScene: boolean, component: Record<string, unknown>): string {
+function defaultPrompt(
+  entity: Entity,
+  isScene: boolean,
+  component: Record<string, unknown>,
+): string {
   if (isScene) {
     return `${entity.name} 배경, 비주얼 노벨 아트, 밤`;
   }
@@ -33,8 +37,6 @@ export function GenerationPanel({
   onUpdate,
 }: GenerationPanelProps) {
   const isScene = entity.kind === "scene";
-  if (!isScene && entity.kind !== "character") return null;
-
   const componentType = isScene ? "vn.background" : "vn.sprite";
   const component = readComponent(entity, componentType);
 
@@ -46,9 +48,7 @@ export function GenerationPanel({
   const [width, setWidth] = useState(960);
   const [height, setHeight] = useState(540);
   const [voiceText, setVoiceText] = useState(`안녕하세요, 저는 ${entity.name}입니다.`);
-  const [musicPrompt, setMusicPrompt] = useState(
-    `${entity.name} BGM, 비주얼 노벨 배경 음악`,
-  );
+  const [musicPrompt, setMusicPrompt] = useState(`${entity.name} BGM, 비주얼 노벨 배경 음악`);
   const [preview, setPreview] = useState<string | null>(null);
 
   const imageJob = useGenerationJob();
@@ -89,6 +89,8 @@ export function GenerationPanel({
     };
   }, [entity.id, componentType, isScene, projectRoot]);
 
+  if (!isScene && entity.kind !== "character") return null;
+
   const applyGenerated = async (
     result: GeneratedAssetResult,
     kind: "image" | "voice" | "music",
@@ -128,9 +130,7 @@ export function GenerationPanel({
     });
 
     if (kind === "image") {
-      const url = await fetchAssetPreview(projectRoot, result.logicalPath).catch(
-        () => null,
-      );
+      const url = await fetchAssetPreview(projectRoot, result.logicalPath).catch(() => null);
       setPreview(url);
     }
   };
@@ -185,8 +185,8 @@ export function GenerationPanel({
     <div className="generation-panel">
       <div className="inspector-divider">GENERATE</div>
       <p className="inspector-hint">
-        Python mock provider가 실제 PNG/WAV를 생성합니다. 결과는 프로젝트
-        `assets/generated/`에 저장됩니다.
+        Python mock provider가 실제 PNG/WAV를 생성합니다. 결과는 프로젝트 `assets/generated/`에
+        저장됩니다.
       </p>
       {!canGenerate && (
         <p className="inspector-hint">

@@ -144,9 +144,7 @@ export function createTrpgReducers(): Record<string, Reducer> {
       const state = getTrpgState(ctx.world);
       const item = (payload as { item?: string } | undefined)?.item;
       if (!item) return;
-      state.character.inventory = state.character.inventory.filter(
-        (entry) => entry !== item,
-      );
+      state.character.inventory = state.character.inventory.filter((entry) => entry !== item);
       appendLog(state, `아이템 사용/버림: ${item}`);
     },
 
@@ -190,4 +188,3 @@ export function createTrpgRuntime(options: { seed?: number } = {}): TrpgRuntime 
   });
   return { kernel, reducers };
 }
-

@@ -297,12 +297,9 @@ export function useProjectEditor() {
     };
   }, []);
 
-  const update = useCallback(
-    (mutate: (draft: Project) => void, key?: string) => {
-      dispatch({ type: "update", mutate, key });
-    },
-    [],
-  );
+  const update = useCallback((mutate: (draft: Project) => void, key?: string) => {
+    dispatch({ type: "update", mutate, key });
+  }, []);
 
   const save = useCallback(async () => {
     const current = stateRef.current;
@@ -338,10 +335,7 @@ export function useProjectEditor() {
       [],
     ),
     addAsset: useCallback(() => dispatch({ type: "addAsset" }), []),
-    deleteEntity: useCallback(
-      (id: string) => dispatch({ type: "deleteEntity", id }),
-      [],
-    ),
+    deleteEntity: useCallback((id: string) => dispatch({ type: "deleteEntity", id }), []),
     deleteAsset: useCallback((id: string) => dispatch({ type: "deleteAsset", id }), []),
   };
 }

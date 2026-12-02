@@ -283,8 +283,12 @@ fn build_request(kind: &str, payload: &Value) -> Result<AssetRequest, String> {
     match kind {
         "image" => {
             let prompt = required_string(payload, "prompt")?;
-            let width = optional_u64(payload, "width").unwrap_or(960).clamp(64, 2048);
-            let height = optional_u64(payload, "height").unwrap_or(540).clamp(64, 2048);
+            let width = optional_u64(payload, "width")
+                .unwrap_or(960)
+                .clamp(64, 2048);
+            let height = optional_u64(payload, "height")
+                .unwrap_or(540)
+                .clamp(64, 2048);
             let seed = payload.get("seed").and_then(Value::as_i64);
             Ok(AssetRequest {
                 kind: "image",
@@ -300,7 +304,9 @@ fn build_request(kind: &str, payload: &Value) -> Result<AssetRequest, String> {
                 .and_then(Value::as_str)
                 .unwrap_or("default")
                 .to_string();
-            let speed = optional_f64(payload, "speed").unwrap_or(1.0).clamp(0.5, 2.0);
+            let speed = optional_f64(payload, "speed")
+                .unwrap_or(1.0)
+                .clamp(0.5, 2.0);
             Ok(AssetRequest {
                 kind: "voice",
                 endpoint: "/api/v1/generate/voice",
@@ -310,7 +316,9 @@ fn build_request(kind: &str, payload: &Value) -> Result<AssetRequest, String> {
         }
         "music" => {
             let prompt = required_string(payload, "prompt")?;
-            let seconds = optional_f64(payload, "seconds").unwrap_or(4.0).clamp(1.0, 12.0);
+            let seconds = optional_f64(payload, "seconds")
+                .unwrap_or(4.0)
+                .clamp(1.0, 12.0);
             let seed = payload.get("seed").and_then(Value::as_i64);
             Ok(AssetRequest {
                 kind: "music",
@@ -360,7 +368,8 @@ fn store_cache(
     let hash = blake3::hash(bytes).to_hex().to_string();
     let path = state.cache_dir.join(format!("{hash}.{ext}"));
     if !path.is_file() {
-        fs::write(&path, bytes).map_err(|error| format!("write cache {}: {error}", path.display()))?;
+        fs::write(&path, bytes)
+            .map_err(|error| format!("write cache {}: {error}", path.display()))?;
     }
     let connection = state.connect()?;
     connection
@@ -400,8 +409,7 @@ fn finalize_asset(
     }
     let temp = PathBuf::from(format!("{}.tmp-{}", target.display(), std::process::id()));
     fs::write(&temp, bytes).map_err(|error| format!("write {}: {error}", temp.display()))?;
-    fs::rename(&temp, &target)
-        .map_err(|error| format!("rename {}: {error}", target.display()))?;
+    fs::rename(&temp, &target).map_err(|error| format!("rename {}: {error}", target.display()))?;
 
     let hash = blake3::hash(bytes).to_hex().to_string();
 
@@ -596,7 +604,10 @@ pub fn job_get(state: State<GenerationState>, id: String) -> Result<JobRecord, S
 }
 
 #[tauri::command]
-pub fn job_list(state: State<GenerationState>, limit: Option<u32>) -> Result<Vec<JobRecord>, String> {
+pub fn job_list(
+    state: State<GenerationState>,
+    limit: Option<u32>,
+) -> Result<Vec<JobRecord>, String> {
     state.fetch_jobs(limit.unwrap_or(20).clamp(1, 100))
 }
 
@@ -646,10 +657,7 @@ pub async fn generation_capabilities(state: State<'_, GenerationState>) -> Resul
 }
 
 #[tauri::command(rename_all = "camelCase")]
-pub fn project_asset_preview(
-    root: String,
-    logical_path: String,
-) -> Result<Option<String>, String> {
+pub fn project_asset_preview(root: String, logical_path: String) -> Result<Option<String>, String> {
     let root = validate_root(&root)?;
     validate_relative(&logical_path)?;
     let path = root.join(&logical_path);
@@ -676,7 +684,10 @@ pub fn project_asset_preview(
         _ => return Ok(None),
     };
     let bytes = fs::read(&path).map_err(|error| format!("read {}: {error}", path.display()))?;
-    Ok(Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes))))
+    Ok(Some(format!(
+        "data:{mime};base64,{}",
+        STANDARD.encode(bytes)
+    )))
 }
 
 #[cfg(test)]
@@ -727,7 +738,10 @@ mod tests {
             blake3::hash(bytes).to_hex().to_string()
         );
         assert_eq!(result["kind"], "image");
-        assert!(result["logicalPath"].as_str().unwrap().ends_with("asset-1.png"));
+        assert!(result["logicalPath"]
+            .as_str()
+            .unwrap()
+            .ends_with("asset-1.png"));
         fs::remove_dir_all(&root).ok();
     }
 
@@ -882,12 +896,10 @@ mod tests {
         assert_eq!(job.status, "succeeded");
         let result = job.result.expect("result");
         assert_eq!(result["provider"], "mock");
-        assert!(
-            result["patch"]["flow"]["nodes"]
-                .as_array()
-                .map(|nodes| nodes.len() >= 4)
-                .unwrap_or(false)
-        );
+        assert!(result["patch"]["flow"]["nodes"]
+            .as_array()
+            .map(|nodes| nodes.len() >= 4)
+            .unwrap_or(false));
 
         fs::remove_dir_all(&base).ok();
     }

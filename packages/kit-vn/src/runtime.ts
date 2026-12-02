@@ -175,8 +175,7 @@ function enterNode(
     case "jump": {
       const targetFlowId =
         typeof node.data["flowId"] === "string" ? node.data["flowId"] : flow.id;
-      const targetNodeId =
-        typeof node.data["nodeId"] === "string" ? node.data["nodeId"] : null;
+      const targetNodeId = typeof node.data["nodeId"] === "string" ? node.data["nodeId"] : null;
       const targetFlow = runtime.flows[targetFlowId];
       if (!targetFlow) {
         fail(ctx, runtime, `jump target flow "${targetFlowId}" not found`);
@@ -278,10 +277,7 @@ export interface VnRuntime {
   reducers: Record<string, Reducer>;
 }
 
-export function createVnRuntime(
-  project: Project,
-  options: { seed?: number } = {},
-): VnRuntime {
+export function createVnRuntime(project: Project, options: { seed?: number } = {}): VnRuntime {
   const reducers = createVnReducers();
   const kernel = Kernel.create({
     seed: options.seed ?? 1,

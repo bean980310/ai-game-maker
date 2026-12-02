@@ -48,11 +48,7 @@ export function StoryPanel({
     onUpdate((draft) => mutate(draft), key);
   };
 
-  const mutateNode = (
-    nodeId: string,
-    mutate: (node: FlowNode) => void,
-    key?: string,
-  ) => {
+  const mutateNode = (nodeId: string, mutate: (node: FlowNode) => void, key?: string) => {
     onUpdate((draft) => {
       const targetFlow = draft.flows.find((candidate) => candidate.id === flow.id);
       const node = targetFlow?.nodes.find((candidate) => candidate.id === nodeId);
@@ -159,9 +155,7 @@ export function StoryPanel({
               <tr
                 key={node.id}
                 className={selected ? "selected" : ""}
-                onClick={() =>
-                  onSelect({ kind: "flow", id: flow.id, nodeId: node.id })
-                }
+                onClick={() => onSelect({ kind: "flow", id: flow.id, nodeId: node.id })}
               >
                 <td className="cell-index">{index + 1}</td>
                 <td>

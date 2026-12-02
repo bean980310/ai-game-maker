@@ -13,7 +13,8 @@ fn sanitize_slug(name: &str) -> String {
         if character.is_ascii_alphanumeric() {
             slug.push(character.to_ascii_lowercase());
             last_dash = false;
-        } else if (character.is_whitespace() || character == '-' || character == '_') && !last_dash {
+        } else if (character.is_whitespace() || character == '-' || character == '_') && !last_dash
+        {
             slug.push('-');
             last_dash = true;
         }
@@ -59,11 +60,7 @@ fn open_path(path: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn export_project(
-    app: tauri::AppHandle,
-    html: String,
-    name: String,
-) -> Result<String, String> {
+pub fn export_project(app: tauri::AppHandle, html: String, name: String) -> Result<String, String> {
     let dir = app
         .path()
         .document_dir()
@@ -116,7 +113,11 @@ mod tests {
         let path = write_export(&dir, "Demo Game", html).expect("write");
         assert!(path.is_file());
         assert_eq!(fs::read_to_string(&path).expect("read"), html);
-        assert!(path.file_name().and_then(|name| name.to_str()).unwrap_or("").starts_with("demo-game-"));
+        assert!(path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
+            .starts_with("demo-game-"));
         fs::remove_dir_all(&dir).ok();
     }
 

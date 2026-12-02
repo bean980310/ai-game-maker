@@ -3,13 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import { projectFromFiles } from "@aigm/project";
 import { buildExportHtml } from "../lib/export";
-import {
-  enqueueJob,
-  getJob,
-  isAssetResult,
-  isScriptResult,
-  type JobRecord,
-} from "../lib/jobs";
+import { enqueueJob, getJob, isAssetResult, isScriptResult, type JobRecord } from "../lib/jobs";
 
 async function waitForJob(job: JobRecord): Promise<JobRecord> {
   let current = job;
@@ -33,12 +27,10 @@ async function waitForJob(job: JobRecord): Promise<JobRecord> {
  */
 export function DevSmoke({
   root,
-  project,
   update,
   save,
 }: {
   root: string;
-  project: Project;
   update: (mutate: (draft: Project) => void, key?: string) => void;
   save: () => Promise<void>;
 }) {
@@ -158,9 +150,7 @@ export function DevSmoke({
           voice: voice.status,
           voicePath: isAssetResult(voice.result) ? voice.result.logicalPath : null,
           script: script.status,
-          scriptSummary: isScriptResult(script.result)
-            ? script.result.patch.summary
-            : null,
+          scriptSummary: isScriptResult(script.result) ? script.result.patch.summary : null,
           exportPath,
         }),
       );

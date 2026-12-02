@@ -4,13 +4,7 @@ import { createVnRuntime, selectVnView, type VnView } from "@aigm/kit-vn";
 import type { Project } from "@aigm/schema";
 import { VnAudio, VnStage } from "@aigm/runtime-web";
 import { isTauri } from "@tauri-apps/api/core";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 const STATUS_LABEL: Record<VnView["status"], string> = {
   idle: "idle",
@@ -31,12 +25,7 @@ export interface VnPreviewProps {
   onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
 }
 
-export function VnPreview({
-  project,
-  projectRoot,
-  runToken,
-  onUpdate,
-}: VnPreviewProps) {
+export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPreviewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<VnStage | null>(null);
   const kernelRef = useRef<ReturnType<typeof createVnRuntime>["kernel"] | null>(null);
@@ -122,9 +111,7 @@ export function VnPreview({
           if (asset.kind !== "image" && asset.kind !== "voice" && asset.kind !== "music") {
             return null;
           }
-          const url = await fetchAssetPreview(projectRoot, asset.logicalPath).catch(
-            () => null,
-          );
+          const url = await fetchAssetPreview(projectRoot, asset.logicalPath).catch(() => null);
           return url ? ([asset.id, asset.kind, url] as const) : null;
         }),
       );
@@ -162,8 +149,7 @@ export function VnPreview({
 
     VnStage.create(host, {
       onAdvance: () => dispatchRef.current({ type: "vn.advance" }),
-      onChoice: (targetId) =>
-        dispatchRef.current({ type: "vn.choose", payload: { targetId } }),
+      onChoice: (targetId) => dispatchRef.current({ type: "vn.choose", payload: { targetId } }),
     })
       .then(async (stage) => {
         if (cancelled) {
@@ -209,10 +195,7 @@ export function VnPreview({
     const current = viewRef.current;
     if (!current) return;
 
-    if (
-      current.status === "line" &&
-      (event.code === "Space" || event.key === "Enter")
-    ) {
+    if (current.status === "line" && (event.code === "Space" || event.key === "Enter")) {
       event.preventDefault();
       dispatch({ type: "vn.advance" });
       return;

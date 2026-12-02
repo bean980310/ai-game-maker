@@ -2,7 +2,6 @@ import {
   createTrpgRuntime,
   selectTrpgView,
   type TrpgAttribute,
-  type TrpgRuntime,
   type TrpgView,
 } from "@aigm/kit-trpg";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -74,7 +73,9 @@ export function TrpgPanel() {
             캐릭터 <span className="count">{character.name}</span>
           </h4>
           <div className="sheet-vitals">
-            <span>HP {character.hp}/{character.maxHp}</span>
+            <span>
+              HP {character.hp}/{character.maxHp}
+            </span>
             <span>XP {character.xp}</span>
           </div>
           <div className="attr-row">
@@ -91,13 +92,25 @@ export function TrpgPanel() {
             ))}
           </div>
           <div className="inline-controls">
-            <button type="button" className="toolbar-button" onClick={() => dispatch("trpg.adjustHp", { amount: -1 })}>
+            <button
+              type="button"
+              className="toolbar-button"
+              onClick={() => dispatch("trpg.adjustHp", { amount: -1 })}
+            >
               HP -1
             </button>
-            <button type="button" className="toolbar-button" onClick={() => dispatch("trpg.adjustHp", { amount: 1 })}>
+            <button
+              type="button"
+              className="toolbar-button"
+              onClick={() => dispatch("trpg.adjustHp", { amount: 1 })}
+            >
               HP +1
             </button>
-            <button type="button" className="toolbar-button" onClick={() => dispatch("trpg.awardXp", { amount: 5 })}>
+            <button
+              type="button"
+              className="toolbar-button"
+              onClick={() => dispatch("trpg.awardXp", { amount: 5 })}
+            >
               XP +5
             </button>
           </div>
@@ -216,17 +229,20 @@ export function TrpgPanel() {
 
           <h4>최근 판정</h4>
           <ul className="roll-history">
-            {[...view.history].reverse().slice(0, 8).map((roll, index) => (
-              <li key={`${roll.label}-${index}`}>
-                <span>{roll.label}</span>
-                <code>
-                  {roll.die}+{roll.modifier}={roll.total} vs {roll.dc}
-                </code>
-                <em className={roll.success ? "ok" : "bad"}>
-                  {roll.success ? "성공" : "실패"}
-                </em>
-              </li>
-            ))}
+            {[...view.history]
+              .reverse()
+              .slice(0, 8)
+              .map((roll, index) => (
+                <li key={`${roll.label}-${index}`}>
+                  <span>{roll.label}</span>
+                  <code>
+                    {roll.die}+{roll.modifier}={roll.total} vs {roll.dc}
+                  </code>
+                  <em className={roll.success ? "ok" : "bad"}>
+                    {roll.success ? "성공" : "실패"}
+                  </em>
+                </li>
+              ))}
             {view.history.length === 0 && <li className="cell-muted">아직 판정이 없습니다.</li>}
           </ul>
         </section>

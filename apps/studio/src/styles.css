@@ -40,8 +40,7 @@ body {
   margin: 0;
   background:
     radial-gradient(1100px 520px at 12% -10%, rgba(124, 245, 196, 0.07), transparent 60%),
-    radial-gradient(900px 480px at 92% 0%, rgba(96, 150, 255, 0.07), transparent 55%),
-    var(--bg);
+    radial-gradient(900px 480px at 92% 0%, rgba(96, 150, 255, 0.07), transparent 55%), var(--bg);
   color: var(--text);
 }
 
@@ -198,8 +197,7 @@ body {
   border: 1px solid var(--line-soft);
   border-radius: 14px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.018), transparent 42%),
-    var(--bg-card);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.018), transparent 42%), var(--bg-card);
   padding: 18px 20px 20px;
   min-height: 208px;
   display: flex;
@@ -390,8 +388,7 @@ body {
   border: 1px solid var(--line-soft);
   border-radius: 14px;
   background:
-    linear-gradient(180deg, rgba(124, 245, 196, 0.025), transparent 38%),
-    rgba(16, 21, 29, 0.6);
+    linear-gradient(180deg, rgba(124, 245, 196, 0.025), transparent 38%), rgba(16, 21, 29, 0.6);
 }
 
 .lab-head {

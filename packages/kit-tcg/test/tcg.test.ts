@@ -73,9 +73,9 @@ describe("kit-tcg", () => {
 
     expect(player.board).toHaveLength(0);
     expect(player.mana).toBe(1);
-    expect(
-      runtime.kernel.eventLog.some((record) => record.event.type === "tcg.invalid"),
-    ).toBe(true);
+    expect(runtime.kernel.eventLog.some((record) => record.event.type === "tcg.invalid")).toBe(
+      true,
+    );
   });
 
   it("attacks the enemy hero and exhausts the attacker", () => {
@@ -187,9 +187,7 @@ describe("kit-tcg", () => {
     const view = selectTcgView(runtime.kernel.state);
     const state = match(runtime);
     expect(view.activePlayer === "p1" || view.status === "ended").toBe(true);
-    expect(
-      state.log.some((line) => line.startsWith("상대:")),
-    ).toBe(true);
+    expect(state.log.some((line) => line.startsWith("상대:"))).toBe(true);
   });
 
   it("is deterministic and replays the command log", () => {

@@ -111,7 +111,8 @@ export function TcgPanel({
         <div>
           <h2>TCG 데모</h2>
           <p className="panel-sub">
-            kit.tcg · turn {view.turn} · active {view.activePlayer} · {STATUS_LABEL[view.status]}
+            kit.tcg · turn {view.turn} · active {view.activePlayer} ·{" "}
+            {STATUS_LABEL[view.status]}
           </p>
         </div>
         <div className="tcg-head-actions">
@@ -149,15 +150,12 @@ export function TcgPanel({
         {view.players.map((player) => {
           const isActive = player.id === view.activePlayer;
           return (
-            <section
-              key={player.id}
-              className={`tcg-player${isActive ? " active" : ""}`}
-            >
+            <section key={player.id} className={`tcg-player${isActive ? " active" : ""}`}>
               <header>
                 <strong>{player.name}</strong>
                 <span>
-                  HP {player.hp} · MANA {player.mana}/{player.maxMana} · DECK{" "}
-                  {player.deckCount} · HAND {player.handCount}
+                  HP {player.hp} · MANA {player.mana}/{player.maxMana} · DECK {player.deckCount}{" "}
+                  · HAND {player.handCount}
                 </span>
               </header>
               <div className="tcg-units">
@@ -187,9 +185,7 @@ export function TcgPanel({
                     </button>
                   );
                 })}
-                {player.board.length === 0 && (
-                  <span className="tcg-empty">보드 비어 있음</span>
-                )}
+                {player.board.length === 0 && <span className="tcg-empty">보드 비어 있음</span>}
               </div>
             </section>
           );
@@ -228,7 +224,11 @@ export function TcgPanel({
         {attacker ? (
           <>
             <span className="tcg-selected">공격자 선택됨</span>
-            <button type="button" className="toolbar-button primary" onClick={() => attack("hero")}>
+            <button
+              type="button"
+              className="toolbar-button primary"
+              onClick={() => attack("hero")}
+            >
               적 영웅 공격
             </button>
             <button type="button" className="toolbar-button" onClick={() => setAttacker(null)}>

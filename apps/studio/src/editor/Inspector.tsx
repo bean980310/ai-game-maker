@@ -3,11 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { fetchAssetPreview, isAssetResult } from "../lib/jobs";
 import { nextAssetId } from "./assetIds";
-import {
-  normalizeColor,
-  readComponent,
-  stringField,
-} from "./entityComponents";
+import { normalizeColor, readComponent, stringField } from "./entityComponents";
 import { GenerationPanel } from "./GenerationPanel";
 import { useGenerationJob } from "./useGenerationJob";
 import type { Selection } from "./useProjectEditor";
@@ -102,7 +98,8 @@ export function Inspector({
         projectRoot={projectRoot}
         onUpdate={onUpdate}
         onDelete={() => {
-          if (window.confirm(`"${entity.name}" 엔티티를 삭제할까요?`)) onDeleteEntity(entity.id);
+          if (window.confirm(`"${entity.name}" 엔티티를 삭제할까요?`))
+            onDeleteEntity(entity.id);
         }}
       />
     );
@@ -156,11 +153,7 @@ export function Inspector({
           <Field label="엔트리">
             <div className="static-value">{flow.entryNodeId ?? "—"}</div>
           </Field>
-          <button
-            type="button"
-            className="toolbar-button"
-            onClick={() => onAddLine(flow.id)}
-          >
+          <button type="button" className="toolbar-button" onClick={() => onAddLine(flow.id)}>
             + 라인 노드 추가
           </button>
           <p className="inspector-hint">
@@ -446,8 +439,7 @@ function EntityInspector({
 
         {entity.kind !== "scene" && entity.kind !== "character" && entity.kind !== "prop" && (
           <p className="inspector-hint">
-            이 종류에는 아직 전용 컴포넌트 편집기가 없습니다. 이름과 태그만 수정할 수
-            있습니다.
+            이 종류에는 아직 전용 컴포넌트 편집기가 없습니다. 이름과 태그만 수정할 수 있습니다.
           </p>
         )}
 
@@ -511,8 +503,7 @@ function NodeInspector({
   const scenes = project.entities.filter((entity) => entity.kind === "scene");
   const flow = project.flows.find((candidate) => candidate.id === flowId);
   const outgoing = flow?.edges.filter((edge) => edge.from === node.id) ?? [];
-  const jumpFlowId =
-    typeof node.data["flowId"] === "string" ? node.data["flowId"] : flowId;
+  const jumpFlowId = typeof node.data["flowId"] === "string" ? node.data["flowId"] : flowId;
   const jumpFlow = project.flows.find((candidate) => candidate.id === jumpFlowId);
 
   const dataValue = (key: string): string => {
@@ -524,8 +515,7 @@ function NodeInspector({
       target.data[key] = value;
     }, coalesce);
 
-  const speakerId =
-    typeof node.data["speaker"] === "string" ? node.data["speaker"] : null;
+  const speakerId = typeof node.data["speaker"] === "string" ? node.data["speaker"] : null;
   const speaker = speakerId
     ? project.entities.find((candidate) => candidate.id === speakerId)
     : undefined;
@@ -640,9 +630,7 @@ function NodeInspector({
               <select
                 className="select-input"
                 value={dataValue("background")}
-                onChange={(event) =>
-                  setData("background", event.target.value || undefined)
-                }
+                onChange={(event) => setData("background", event.target.value || undefined)}
               >
                 <option value="">—</option>
                 {scenes.map((scene) => (
@@ -922,7 +910,8 @@ function AssetInspector({ asset, projectRoot, onUpdate, onDelete }: AssetInspect
                 const raw = event.target.value.trim();
                 const parsed = raw === "" ? undefined : Number.parseInt(raw, 10);
                 setProvenance((value) => {
-                  value.seed = parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined;
+                  value.seed =
+                    parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined;
                 }, `asset:${asset.id}:seed`);
               }}
             />

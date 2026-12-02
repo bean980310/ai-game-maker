@@ -4,8 +4,7 @@ import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
 
-const SANS =
-  '"Pretendard", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+const SANS = '"Pretendard", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const MONO = '"SF Mono", "JetBrains Mono", ui-monospace, monospace';
 
 const COLORS = {
@@ -54,10 +53,7 @@ export class VnStage {
     this.fit();
   }
 
-  static async create(
-    host: HTMLElement,
-    callbacks: VnStageCallbacks = {},
-  ): Promise<VnStage> {
+  static async create(host: HTMLElement, callbacks: VnStageCallbacks = {}): Promise<VnStage> {
     const canvas = document.createElement("canvas");
     canvas.className = "vn-canvas";
     canvas.style.display = "block";
@@ -229,9 +225,7 @@ export class VnStage {
             alpha: sprite.speaking ? 0.9 : 0.32,
           }),
       );
-      const portrait = sprite.imageAssetId
-        ? this.textures.get(sprite.imageAssetId)
-        : undefined;
+      const portrait = sprite.imageAssetId ? this.textures.get(sprite.imageAssetId) : undefined;
       if (portrait) {
         const image = new Sprite(portrait);
         image.width = cardWidth - 24;

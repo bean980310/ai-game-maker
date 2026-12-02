@@ -1,9 +1,4 @@
-import {
-  createRpgRuntime,
-  selectRpgView,
-  type RpgRuntime,
-  type RpgView,
-} from "@aigm/kit-rpg";
+import { createRpgRuntime, selectRpgView, type RpgView } from "@aigm/kit-rpg";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 function Bar({ value, max, tone }: { value: number; max: number; tone: "hp" | "mp" }) {
@@ -63,7 +58,9 @@ export function RpgPanel() {
       </div>
 
       {view.status === "victory" && <p className="tcg-winner">승리! XP를 획득했습니다.</p>}
-      {view.status === "defeat" && <p className="tcg-winner">패배… 새 전투로 다시 도전하세요.</p>}
+      {view.status === "defeat" && (
+        <p className="tcg-winner">패배… 새 전투로 다시 도전하세요.</p>
+      )}
 
       <div className="sheet-grid">
         <section className="sheet-card">

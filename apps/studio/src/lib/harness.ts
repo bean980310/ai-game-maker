@@ -1,9 +1,4 @@
-import {
-  Kernel,
-  verifyReplay,
-  type Reducer,
-  type System,
-} from "@aigm/engine";
+import { Kernel, verifyReplay, type Reducer, type System } from "@aigm/engine";
 import {
   ProjectStore,
   createDemoProject,
@@ -155,7 +150,9 @@ export async function runHarness(): Promise<HarnessReport> {
   );
 
   log.push(`커널: seed=${SEED}, tick=${kernel.tick}, 해시=${hash.slice(0, 12)}…`);
-  log.push(`리플레이: ${verification.ok ? "일치" : "불일치"} (${verification.actual.slice(0, 12)}…)`);
+  log.push(
+    `리플레이: ${verification.ok ? "일치" : "불일치"} (${verification.actual.slice(0, 12)}…)`,
+  );
 
   const bytes = Object.values(files).reduce(
     (total, contents) => total + new TextEncoder().encode(contents).length,

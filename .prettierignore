@@ -1,0 +1,15 @@
+node_modules
+dist
+target
+.venv
+.build-venv
+pnpm-lock.yaml
+uv.lock
+apps/desktop/src-tauri/binaries
+apps/studio/public/player-template.html
+apps/player/dist
+services/gen/build
+services/gen/dist
+logs
+*.md
+.DS_Store

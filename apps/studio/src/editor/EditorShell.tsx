@@ -53,12 +53,7 @@ function PreviewPanel({
           프리뷰 반영
         </button>
       </div>
-      <VnPreview
-        project={project}
-        projectRoot={root}
-        runToken={token}
-        onUpdate={onUpdate}
-      />
+      <VnPreview project={project} projectRoot={root} runToken={token} onUpdate={onUpdate} />
     </div>
   );
 }
@@ -103,7 +98,11 @@ export function EditorShell() {
         <div className="brand-mark">AG</div>
         <h1>프로젝트를 열 수 없습니다</h1>
         <pre className="editor-error">{state.error ?? "unknown error"}</pre>
-        <button type="button" className="toolbar-button" onClick={() => window.location.reload()}>
+        <button
+          type="button"
+          className="toolbar-button"
+          onClick={() => window.location.reload()}
+        >
           다시 시도
         </button>
       </div>
@@ -146,12 +145,7 @@ export function EditorShell() {
 
   return (
     <div className="editor">
-      <DevSmoke
-        root={state.root}
-        project={project}
-        update={editor.update}
-        save={editor.save}
-      />
+      <DevSmoke root={state.root} update={editor.update} save={editor.save} />
       <header className="editor-topbar">
         <div className="editor-brand">
           <div className="brand-mark small">AG</div>
@@ -255,9 +249,7 @@ export function EditorShell() {
             <AiStoryPanel project={project} onApply={handleApplyScript} />
           )}
 
-          {state.view === "kits" && (
-            <KitsPanel project={project} onUpdate={editor.update} />
-          )}
+          {state.view === "kits" && <KitsPanel project={project} onUpdate={editor.update} />}
 
           {state.view === "system" && <SystemPanel />}
         </main>
@@ -291,7 +283,11 @@ export function EditorShell() {
         <span className="statusbar-spacer" />
         {editor.saveError && <span className="statusbar-error">{editor.saveError}</span>}
         <span>
-          {state.dirty ? "unsaved changes" : state.savedAt ? `saved ${formatTime(state.savedAt)}` : ""}
+          {state.dirty
+            ? "unsaved changes"
+            : state.savedAt
+              ? `saved ${formatTime(state.savedAt)}`
+              : ""}
         </span>
       </footer>
 

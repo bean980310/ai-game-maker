@@ -97,8 +97,8 @@ export function GenerationSettingsPanel({
           <span className="eyebrow">AI service</span>
           <h3>생성 서비스 설정</h3>
           <p>
-            자체 ComfyUI/TTS/LLM 서버나 다른 생성 서비스 URL을 사용할 수 있습니다.
-            API 키는 이 Mac의 앱 데이터에만 저장됩니다.
+            자체 ComfyUI/TTS/LLM 서버나 다른 생성 서비스 URL을 사용할 수 있습니다. API 키는 이
+            Mac의 앱 데이터에만 저장됩니다.
           </p>
         </div>
         <div className="settings-actions">
@@ -141,8 +141,8 @@ export function GenerationSettingsPanel({
           앱 시작 시 번들 Python 사이드카 자동 실행
         </label>
         <p className="inspector-hint">
-          Base URL 변경은 즉시 적용됩니다. 자동 실행 여부와 사이드카 포트는 다음 앱
-          실행부터 반영됩니다. 외부 URL을 쓰면 사이드카는 실행되지 않습니다.
+          Base URL 변경은 즉시 적용됩니다. 자동 실행 여부와 사이드카 포트는 다음 앱 실행부터
+          반영됩니다. 외부 URL을 쓰면 사이드카는 실행되지 않습니다.
         </p>
       </div>
 
@@ -278,8 +278,7 @@ export function GenerationSettingsPanel({
       {message && <p className="settings-message">{message}</p>}
       {test?.health && (
         <p className="settings-ok">
-          연결됨 · {test.health.service} v{test.health.version} · Python{" "}
-          {test.health.python}
+          연결됨 · {test.health.service} v{test.health.version} · Python {test.health.python}
         </p>
       )}
       {test?.capabilities && (

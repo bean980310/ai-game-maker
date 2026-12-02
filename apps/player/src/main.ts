@@ -61,9 +61,7 @@ async function main(): Promise<void> {
     );
     audio.playBgm(
       view.background?.musicAssetId ?? null,
-      view.background?.musicAssetId
-        ? musicAssets[view.background.musicAssetId]
-        : undefined,
+      view.background?.musicAssetId ? musicAssets[view.background.musicAssetId] : undefined,
     );
   };
 
@@ -75,8 +73,7 @@ async function main(): Promise<void> {
 
   stage = await VnStage.create(host, {
     onAdvance: () => dispatch({ type: "vn.advance" }),
-    onChoice: (targetId) =>
-      dispatch({ type: "vn.choose", payload: { targetId } }),
+    onChoice: (targetId) => dispatch({ type: "vn.choose", payload: { targetId } }),
   });
   await stage.setImages(imageAssets);
 
@@ -88,10 +85,7 @@ async function main(): Promise<void> {
 
   window.addEventListener("keydown", (event) => {
     const view = selectVnView(kernel.state);
-    if (
-      view.status === "line" &&
-      (event.code === "Space" || event.key === "Enter")
-    ) {
+    if (view.status === "line" && (event.code === "Space" || event.key === "Enter")) {
       event.preventDefault();
       dispatch({ type: "vn.advance" });
       return;

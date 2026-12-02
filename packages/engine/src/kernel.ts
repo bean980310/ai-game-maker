@@ -243,9 +243,7 @@ export function replay(input: ReplayInput, options: KernelOptions = {}): Kernel 
   const kernel = Kernel.fromSnapshot(input.snapshot, options);
   const startTick = kernel.tick;
   if (input.endTick < startTick) {
-    throw new Error(
-      `replay endTick ${input.endTick} is before snapshot tick ${startTick}`,
-    );
+    throw new Error(`replay endTick ${input.endTick} is before snapshot tick ${startTick}`);
   }
 
   const external = input.commands

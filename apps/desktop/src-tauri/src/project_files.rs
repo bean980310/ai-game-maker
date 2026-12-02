@@ -43,7 +43,11 @@ pub(crate) fn validate_relative(rel: &str) -> Result<(), String> {
             return Err(format!("project file path escapes the project root: {rel}"));
         }
     }
-    if rel == PROJECT_FILE || ALLOWED_PREFIXES.iter().any(|prefix| rel.starts_with(prefix)) {
+    if rel == PROJECT_FILE
+        || ALLOWED_PREFIXES
+            .iter()
+            .any(|prefix| rel.starts_with(prefix))
+    {
         Ok(())
     } else {
         Err(format!("unsupported project file path: {rel}"))
@@ -73,7 +77,9 @@ fn read_text(path: &Path) -> Result<String, String> {
 /// interrupted save never advertises half-written entities.
 fn write_project_files(root: &Path, files: &BTreeMap<String, String>) -> Result<(), String> {
     if !files.contains_key(PROJECT_FILE) {
-        return Err(format!("refusing to write a project without {PROJECT_FILE}"));
+        return Err(format!(
+            "refusing to write a project without {PROJECT_FILE}"
+        ));
     }
 
     let mut ordered: Vec<(&String, &String)> = files.iter().collect();
@@ -118,7 +124,10 @@ fn read_project_files(root: &Path) -> Result<BTreeMap<String, String>, String> {
             .map_err(|error| format!("read {}: {error}", dir_path.display()))?
             .filter_map(|entry| entry.ok().map(|entry| entry.path()))
             .filter(|path| {
-                path.is_file() && path.extension().is_some_and(|extension| extension == "json")
+                path.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|extension| extension == "json")
             })
             .collect();
         entries.sort();

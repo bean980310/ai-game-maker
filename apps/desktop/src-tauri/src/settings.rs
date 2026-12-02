@@ -201,13 +201,16 @@ mod tests {
 
     #[test]
     fn normalizes_url_and_rejects_bad_schemes() {
-        let mut settings = GenerationSettings::default();
-        settings.base_url = "  http://127.0.0.1:9000/  ".to_string();
+        let settings = GenerationSettings {
+            base_url: "  http://127.0.0.1:9000/  ".to_string(),
+            ..Default::default()
+        };
         assert_eq!(
             normalize(settings.clone()).expect("normalize").base_url,
             "http://127.0.0.1:9000"
         );
-        settings.base_url = "ftp://bad".to_string();
-        assert!(normalize(settings).is_err());
+        let mut invalid = settings;
+        invalid.base_url = "ftp://bad".to_string();
+        assert!(normalize(invalid).is_err());
     }
 }

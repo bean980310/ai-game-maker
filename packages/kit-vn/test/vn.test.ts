@@ -1,12 +1,7 @@
 import { ProjectSchema, type Project } from "@aigm/schema";
 import { verifyReplay } from "@aigm/engine";
 import { describe, expect, it } from "vitest";
-import {
-  createVnRuntime,
-  getVnResource,
-  selectVnView,
-  type VnView,
-} from "../src";
+import { createVnRuntime, getVnResource, selectVnView, type VnView } from "../src";
 import { createDemoProject } from "@aigm/project";
 
 function start(project: Project, flowId?: string) {
@@ -76,8 +71,9 @@ describe("kit-vn runtime", () => {
 
     const after = dispatch(runtime, "vn.choose", { targetId: "n-1" });
     expect(after).toEqual(before);
-    expect(runtime.kernel.eventLog.some((record) => record.event.type === "vn.invalidChoice"))
-      .toBe(true);
+    expect(
+      runtime.kernel.eventLog.some((record) => record.event.type === "vn.invalidChoice"),
+    ).toBe(true);
   });
 
   it("restarts the current flow", () => {
@@ -171,9 +167,9 @@ describe("kit-vn runtime", () => {
     const runtime = start(project);
     const view = selectVnView(runtime.kernel.state);
     expect(view.background?.imageAssetId).toBe("asset-bg-rooftop");
-    expect(
-      view.sprites.find((sprite) => sprite.entityId === "char-lina")?.imageAssetId,
-    ).toBe("asset-lina-neutral");
+    expect(view.sprites.find((sprite) => sprite.entityId === "char-lina")?.imageAssetId).toBe(
+      "asset-lina-neutral",
+    );
   });
 
   it("exposes the line voice asset id", () => {

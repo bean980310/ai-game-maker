@@ -6,13 +6,7 @@ import {
   type System,
   type WorldState,
 } from "@aigm/engine";
-import {
-  MAX_MANA,
-  STARTER_CARDS,
-  STARTER_DECK,
-  STARTING_HAND,
-  STARTING_HP,
-} from "./cards";
+import { MAX_MANA, STARTER_CARDS, STARTER_DECK, STARTING_HAND, STARTING_HP } from "./cards";
 import {
   TCG_RESOURCE,
   type CardDefinition,
@@ -208,9 +202,7 @@ export function createTcgReducers(): Record<string, Reducer> {
         attackerId?: string;
         target?: "hero" | { instanceId?: string };
       };
-      const attacker = attackerPlayer.board.find(
-        (card) => card.instanceId === attackerId,
-      );
+      const attacker = attackerPlayer.board.find((card) => card.instanceId === attackerId);
       if (!attacker || !attacker.ready) return;
       const attackerDef = resource.definitions[attacker.defId];
       if (!attackerDef) return;
@@ -222,9 +214,7 @@ export function createTcgReducers(): Record<string, Reducer> {
         );
       } else {
         const targetId = typeof target === "object" ? target?.instanceId : undefined;
-        const targetCard = opponent.board.find(
-          (card) => card.instanceId === targetId,
-        );
+        const targetCard = opponent.board.find((card) => card.instanceId === targetId);
         if (!targetCard) return;
         const targetDef = resource.definitions[targetCard.defId];
         if (!targetDef) return;
