@@ -42,7 +42,11 @@ def tts_config() -> TtsConfig | None:
                 url=url,
                 model=model,
                 voice=str(settings.get("voice") or "alloy").strip() or "alloy",
-                api_key=str(settings.get("apiKey") or "").strip() or None,
+                api_key=(
+                    str(settings.get("apiKey") or "").strip()
+                    or os.getenv("AIGM_TTS_API_KEY", "").strip()
+                    or None
+                ),
             )
         if provider in {"openai", "cloud"}:
             return None

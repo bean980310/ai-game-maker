@@ -40,7 +40,11 @@ def llm_config() -> LlmConfig | None:
         url = str(settings.get("url") or "").strip()
         model = str(settings.get("model") or "").strip()
         if url and model:
-            api_key = str(settings.get("apiKey") or "").strip() or None
+            api_key = (
+                str(settings.get("apiKey") or "").strip()
+                or os.getenv("AIGM_LLM_API_KEY", "").strip()
+                or None
+            )
             return LlmConfig(url=url, model=model, api_key=api_key)
         if provider in {"llm", "openai", "cloud"}:
             return None

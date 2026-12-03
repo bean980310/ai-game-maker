@@ -7,6 +7,10 @@ use url::Url;
 
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:8787";
 
+const KEYCHAIN_SERVICE: &str = "dev.aigm.studio";
+const LLM_ACCOUNT: &str = "llm-api-key";
+const TTS_ACCOUNT: &str = "tts-api-key";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LlmSettings {
@@ -111,8 +115,9 @@ pub fn write_to(path: &Path, settings: &GenerationSettings) -> Result<(), String
             .map_err(|error| format!("create {}: {error}", parent.display()))?;
     }
     let temp = PathBuf::from(format!("{}.tmp-{}", path.display(), std::process::id()));
+    let clean = without_secrets(settings);
     let contents =
-        serde_json::to_string_pretty(settings).map_err(|error| format!("serialize: {error}"))?;
+        serde_json::to_string_pretty(&clean).map_err(|error| format!("serialize: {error}"))?;
     fs::write(&temp, contents).map_err(|error| format!("write {}: {error}", temp.display()))?;
     fs::rename(&temp, path).map_err(|error| format!("rename {}: {error}", path.display()))?;
     Ok(())
@@ -131,12 +136,107 @@ pub fn normalize(mut settings: GenerationSettings) -> Result<GenerationSettings,
     Ok(settings)
 }
 
+fn keychain_entry(account: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYCHAIN_SERVICE, account)
+        .map_err(|error| format!("open keychain entry {account}: {error}"))
+}
+
+/// Reads a secret from the OS keychain. Missing entries and locked keychains
+/// degrade to an empty value so the app still starts and can be repaired from
+/// the settings panel.
+pub fn read_secret(account: &str) -> Option<String> {
+    let entry = keychain_entry(account).ok()?;
+    match entry.get_password() {
+        Ok(value) if !value.trim().is_empty() => Some(value),
+        Ok(_) => None,
+        Err(keyring::Error::NoEntry) => None,
+        Err(error) => {
+            eprintln!("[settings] keychain read failed ({account}): {error}");
+            None
+        }
+    }
+}
+
+fn write_secret(account: &str, value: &str) -> Result<(), String> {
+    let entry = keychain_entry(account)?;
+    let value = value.trim();
+    if value.is_empty() {
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(format!("delete keychain entry {account}: {error}")),
+        }
+    } else {
+        entry
+            .set_password(value)
+            .map_err(|error| format!("write keychain entry {account}: {error}"))
+    }
+}
+
+fn store_secrets(settings: &GenerationSettings) -> Result<(), String> {
+    write_secret(LLM_ACCOUNT, &settings.llm.api_key)?;
+    write_secret(TTS_ACCOUNT, &settings.tts.api_key)?;
+    Ok(())
+}
+
+/// Fills the in-memory settings from the keychain so the UI and sidecar can
+/// use provider keys without persisting them to `generation.json`.
+pub fn apply_secrets(settings: &mut GenerationSettings) {
+    if let Some(value) = read_secret(LLM_ACCOUNT) {
+        settings.llm.api_key = value;
+    }
+    if let Some(value) = read_secret(TTS_ACCOUNT) {
+        settings.tts.api_key = value;
+    }
+}
+
+fn without_secrets(settings: &GenerationSettings) -> GenerationSettings {
+    let mut clean = settings.clone();
+    clean.llm.api_key.clear();
+    clean.tts.api_key.clear();
+    clean
+}
+
+/// Moves keys from older plaintext `generation.json` files into the keychain.
+/// If the keychain is unavailable the plaintext file is left untouched.
+fn migrate_legacy_secrets(path: &Path, settings: &GenerationSettings) {
+    let legacy_llm = !settings.llm.api_key.trim().is_empty();
+    let legacy_tts = !settings.tts.api_key.trim().is_empty();
+    if !legacy_llm && !legacy_tts {
+        return;
+    }
+    if legacy_llm {
+        if let Err(error) = write_secret(LLM_ACCOUNT, &settings.llm.api_key) {
+            eprintln!("[settings] cannot migrate LLM key: {error}");
+            return;
+        }
+    }
+    if legacy_tts {
+        if let Err(error) = write_secret(TTS_ACCOUNT, &settings.tts.api_key) {
+            eprintln!("[settings] cannot migrate TTS key: {error}");
+            return;
+        }
+    }
+    if let Err(error) = write_to(path, settings) {
+        eprintln!("[settings] cannot rewrite generation.json: {error}");
+    }
+}
+
+/// Migrates plaintext provider keys from an older `generation.json`.
+pub fn migrate_legacy_file(path: &Path) {
+    let settings = read_from(path);
+    migrate_legacy_secrets(path, &settings);
+}
+
 #[tauri::command]
 pub fn generation_settings_get<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<GenerationSettings, String> {
     let path = default_path(&app)?;
-    Ok(read_from(&path))
+    let settings = read_from(&path);
+    migrate_legacy_secrets(&path, &settings);
+    let mut settings = read_from(&path);
+    apply_secrets(&mut settings);
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -146,7 +246,25 @@ pub fn generation_settings_set<R: tauri::Runtime>(
 ) -> Result<GenerationSettings, String> {
     let settings = normalize(settings)?;
     let path = default_path(&app)?;
+    let mut previous = read_from(&path);
+    apply_secrets(&mut previous);
+
+    store_secrets(&settings)?;
     write_to(&path, &settings)?;
+
+    let provider_changed = previous.base_url != settings.base_url
+        || previous.auto_start_sidecar != settings.auto_start_sidecar
+        || previous.llm.url != settings.llm.url
+        || previous.llm.provider != settings.llm.provider
+        || previous.tts.url != settings.tts.url
+        || previous.tts.provider != settings.tts.provider
+        || previous.llm.api_key != settings.llm.api_key
+        || previous.tts.api_key != settings.tts.api_key;
+    if provider_changed {
+        let token = app.state::<crate::SidecarToken>().0.clone();
+        crate::sidecar::restart(&app, &token);
+    }
+
     Ok(settings)
 }
 
@@ -196,6 +314,29 @@ mod tests {
         let path = dir.join("generation.json");
         fs::write(&path, "{ not json").expect("write");
         assert_eq!(read_from(&path).base_url, DEFAULT_BASE_URL);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn never_persists_api_keys() {
+        let dir = temp_dir("secrets");
+        let path = dir.join("generation.json");
+        let settings = GenerationSettings {
+            llm: LlmSettings {
+                api_key: "sk-llm".to_string(),
+                ..Default::default()
+            },
+            tts: TtsSettings {
+                api_key: "sk-tts".to_string(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        write_to(&path, &settings).expect("write");
+        let raw = fs::read_to_string(&path).expect("read");
+        assert!(!raw.contains("sk-llm"));
+        assert!(!raw.contains("sk-tts"));
+        assert_eq!(read_from(&path).llm.api_key, "");
         fs::remove_dir_all(&dir).ok();
     }
 

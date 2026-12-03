@@ -4,11 +4,15 @@ mod project_files;
 mod projects;
 mod settings;
 mod sidecar;
+mod updates;
 
 use serde::Serialize;
 use tauri::Manager;
 
 /// Reply shape for the IPC handshake.
+#[derive(Clone)]
+pub struct SidecarToken(pub String);
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PingResponse {
@@ -42,12 +46,18 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
-            let state = generation::GenerationState::new(app.handle())
+            if let Ok(path) = settings::default_path(app.handle()) {
+                settings::migrate_legacy_file(&path);
+            }
+            let sidecar_token = uuid::Uuid::new_v4().simple().to_string();
+            let state = generation::GenerationState::new(app.handle(), &sidecar_token)
                 .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             app.manage(state);
+            app.manage(SidecarToken(sidecar_token.clone()));
             app.manage(projects::ProjectLockState::default());
-            sidecar::start(app.handle());
+            sidecar::start(app.handle(), &sidecar_token);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -73,7 +83,9 @@ pub fn run() {
             projects::project_unlock,
             projects::project_copy_assets,
             export::export_project,
-            export::open_export
+            export::open_export,
+            updates::update_check,
+            updates::update_install
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

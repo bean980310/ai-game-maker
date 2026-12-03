@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: release-aarch64
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:sidecar
+
+      - name: Build and sign update artifacts
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AIGM_UPDATE_ENDPOINT: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+        run: |
+          pnpm tauri build --target aarch64-apple-darwin \
+            --config '{"bundle":{"createUpdaterArtifacts":true}}' 
+
+      - name: Generate update manifest
+        run: |
+          VERSION=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          BUNDLE=apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle
+          node scripts/make-update-manifest.mjs \
+            --version "$VERSION" \
+            --tag "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --bundle "$BUNDLE" \
+            --notes "$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BUNDLE=apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            "$BUNDLE/dmg/"*.dmg \
+            "$BUNDLE"/*.app.tar.gz \
+            "$BUNDLE"/*.app.tar.gz.sig \
+            "$BUNDLE/latest.json"

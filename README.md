@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 1 — 프로젝트 수명주기 & 데이터 안전**
+현재 단계: **Production Beta · Sprint 2 — 보안 강화 & 자동 업데이트**
 
 ## 구성
 
@@ -306,6 +306,58 @@ AIGM_TTS_URL=http://127.0.0.1:8880/v1 AIGM_TTS_MODEL=tts-1 pnpm dev
 개발용 브라우저 모드에서는 기존처럼 데모 프로젝트를 자동으로 엽니다.
 웰컴 화면만 확인하려면 `http://localhost:5173/?welcome`을 사용하세요.
 
+## Production Beta · Sprint 2 (보안 & 업데이트)
+
+- **CSP**: 개발/프로덕션 CSP를 분리하고 `script-src 'self'`, `object-src 'none'`,
+  `frame-ancestors 'none'`으로 조였습니다. 인라인 스타일만 허용합니다.
+- **API 키 키체인**: LLM/TTS API 키는 `generation.json`에 쓰지 않고 macOS 키체인
+  (`dev.aigm.studio` 서비스)에 저장합니다. 기존 평문 키는 앱 시작/설정 열기 시 자동으로
+  키체인으로 이전되고 파일에서 지워집니다.
+- **사이드카 토큰**: 앱 시작마다 랜덤 토큰을 만들어 번들 사이드카에 `AIGM_GEN_TOKEN`으로
+  전달합니다. Rust 쪽 HTTP 클라이언트만 `Authorization: Bearer` 헤더를 붙이므로 다른
+  로컬 프로세스가 생성 API를 호출할 수 없습니다. `pnpm gen:dev`(토큰 없음)는 그대로 열려 있습니다.
+- **프로바이더 키 전달**: 키는 사이드카 환경변수(`AIGM_LLM_API_KEY`, `AIGM_TTS_API_KEY`)로만
+  전달되고, 설정 변경 시 사이드카를 자동 재시작합니다.
+- **자동 업데이트**: `tauri-plugin-updater` + 공개 GitHub Releases. 앱은 6초 뒤 조용히
+  확인하고, 상단의 `업데이트 확인` 버튼으로 수동 확인/설치할 수 있습니다. 설치 후 자동 재시작합니다.
+- **업데이트 서명**: `latest.json`과 `.app.tar.gz`는 minisign 키로 서명합니다.
+  공개 키는 `tauri.conf.json`의 `plugins.updater.pubkey`에 있습니다.
+
+### 릴리스 & 자동 업데이트 배포
+
+1. 저장소를 public GitHub에 만들고 `tauri.conf.json`의
+   `plugins.updater.endpoints`에서 `OWNER`를 실제 owner로 바꿉니다.
+2. 업데이트 서명 키를 준비합니다. 기본 경로는 `~/.tauri/aigm-updater.key`입니다.
+
+   ```bash
+   pnpm tauri signer generate -w ~/.tauri/aigm-updater.key
+   # 생성된 .pub 내용을 tauri.conf.json의 plugins.updater.pubkey에 붙여넣기
+   ```
+
+3. GitHub Actions secrets에 `TAURI_SIGNING_PRIVATE_KEY`(키 파일 내용 또는 경로),
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`를 등록합니다.
+4. `v0.1.1` 같은 태그를 푸시하면 `.github/workflows/release.yml`이 macOS arm64 앱을
+   빌드하고 DMG, `.app.tar.gz`, `.sig`, `latest.json`을 Release에 올립니다.
+5. `latest.json`은 `scripts/make-update-manifest.mjs`가 생성하며 `darwin-aarch64-app`과
+   `darwin-aarch64` 키를 모두 포함합니다.
+
+로컬에서 릴리스 아티팩트까지 만들려면:
+
+```bash
+AIGM_UPDATE_ENDPOINT="https://github.com/OWNER/aigm/releases/latest/download/latest.json" \
+TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/aigm-updater.key" \
+pnpm tauri build --target aarch64-apple-darwin \
+  --config '{"bundle":{"createUpdaterArtifacts":true}}'
+```
+
+> 업데이트 서명 개인 키와 비밀번호를 잃으면 기존 사용자에게 새 버전을 배포할 수 없습니다.
+> 키는 저장소 밖에 백업하세요.
+
+Apple Developer 인증서를 확보하면 같은 워크플로에 `APPLE_CERTIFICATE`,
+`APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`,
+`APPLE_TEAM_ID` secrets를 추가하는 것만으로 코드 서명과 노타리제이션이 활성화됩니다.
+그 전까지 내부 베타는 ad-hoc 서명으로 배포됩니다.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -317,11 +369,12 @@ AIGM_TTS_URL=http://127.0.0.1:8880/v1 AIGM_TTS_MODEL=tts-1 pnpm dev
 - TTS: `auto` / OpenAI-compatible / mock, URL·모델·보이스·API 키
 
 설정은 `~/Library/Application Support/dev.aigm.studio/generation.json`에 저장되고,
-Python 사이드카가 `AIGM_CONFIG_PATH`로 읽습니다. `auto`는 기존 환경변수 동작을 유지하고,
-`mock`은 실제 백엔드 설정이 있어도 mock을 강제합니다.
+Python 사이드카가 `AIGM_CONFIG_PATH`로 읽습니다. **API 키는 이 파일에 저장되지 않고**
+macOS 키체인에만 보관됩니다. `auto`는 기존 환경변수 동작을 유지하고, `mock`은 실제 백엔드
+설정이 있어도 mock을 강제합니다.
 
-- Base URL 변경은 생성/헬스 요청에 즉시 적용됩니다.
-- 자동 시작과 사이드카 포트는 다음 앱 실행부터 반영됩니다.
+- Base URL/프로바이더/키 변경 시 번들 사이드카를 자동으로 재시작해 즉시 반영합니다.
+- 자동 시작 설정은 다음 앱 실행부터 반영됩니다.
 - Base URL이 원격 호스트이면 로컬 사이드카를 시작하지 않습니다.
 - 설정 UI의 **연결 테스트**가 `/health`와 `/api/v1/capabilities`를 확인합니다.
 
@@ -352,8 +405,8 @@ pnpm build:sidecar
 ```
 
 사이드카는 `127.0.0.1:8787`에서 `/health`와 생성 API를 제공하며, 패키징 앱이 시작될 때
-자동으로 실행됩니다. 이미 8787 포트에 서비스가 떠 있으면(예: `pnpm gen:dev`) 그대로
-재사용합니다. 수동 실행도 가능합니다.
+자동으로 실행됩니다. 앱이 실행한 사이드카는 `AIGM_GEN_TOKEN`으로 보호되며, 토큰이 없는
+`pnpm gen:dev` 서비스는 그대로 재사용합니다. 수동 실행도 가능합니다.
 
 ## 실행
 
@@ -493,7 +546,19 @@ Production Beta Sprint 1:
 - [x] 프로젝트 메뉴(열기/다른 이름 저장/닫기)
 - [x] 테스트: engine 13 · schema 7 · project 25 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 23 · rust 22 (+3 integration)
 
+Production Beta Sprint 2:
+
+- [x] 개발/프로덕션 CSP 분리 및 `'self'` 기반으로 축소
+- [x] API 키를 macOS 키체인으로 이전, 평문 마이그레이션
+- [x] 단일 인스턴스 사이드카 토큰(`AIGM_GEN_TOKEN`) + Rust 인증 헤더
+- [x] 설정 변경 시 사이드카 자동 재시작
+- [x] Tauri updater + GitHub Releases 릴리스 워크플로 + `latest.json` 생성
+- [x] 업데이트 확인/설치 UI와 자동 확인
+- [x] 테스트: engine 13 · schema 7 · project 25 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 25 · rust 23 (+3 integration)
+
 ## 참고
 
-- 개발 편의를 위해 `tauri.conf.json`의 CSP는 `null`입니다. Sprint 2에서 조입니다.
-- 다음: Sprint 2 — CSP, 키체인, 사이드카 토큰, 서명/노타리제이션 파이프라인, 자동 업데이트.
+- 코드 서명 인증서가 없어 내부 베타는 ad-hoc 서명으로 배포됩니다. 노타리제이션은 인증서 확보 후 추가합니다.
+- 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
+  릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
+- 다음: Sprint 3 — 크래시 리포트/로컬 진단 번들, 스키마 v2 마이그레이션, Tauri UI E2E.

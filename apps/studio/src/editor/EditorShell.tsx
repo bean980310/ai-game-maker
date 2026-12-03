@@ -11,6 +11,7 @@ import { StoryPanel } from "./StoryPanel";
 import { SystemPanel } from "./SystemPanel";
 import { KitsPanel } from "./KitsPanel";
 import { ProjectMenu } from "./ProjectMenu";
+import { UpdateButton } from "./UpdateButton";
 import { WelcomeScreen } from "./WelcomeScreen";
 import { useProjectEditor, type EditorView, type Selection } from "./useProjectEditor";
 
@@ -193,6 +194,7 @@ export function EditorShell() {
         </nav>
 
         <div className="topbar-actions">
+          <UpdateButton />
           <button
             type="button"
             className="toolbar-button"

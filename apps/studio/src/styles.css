@@ -3176,3 +3176,30 @@ body {
     padding-top: 32px;
   }
 }
+
+.update-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-pill.available {
+  border-color: var(--accent, #6ea8fe);
+  color: #dbeafe;
+}
+
+.update-error {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: #fda4af;
+}
+
+.welcome-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}

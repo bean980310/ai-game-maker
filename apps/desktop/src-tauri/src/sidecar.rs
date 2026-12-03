@@ -18,7 +18,7 @@ fn service_is_up(port: u16) -> bool {
 
 /// Starts the bundled Python generation service unless something is already
 /// listening on the port (for example the `pnpm dev` uvicorn process).
-pub fn start<R: Runtime>(app: &AppHandle<R>) {
+pub fn start<R: Runtime>(app: &AppHandle<R>, token: &str) {
     let settings_path = match crate::settings::default_path(app) {
         Ok(path) => path,
         Err(error) => {
@@ -26,7 +26,8 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
             return;
         }
     };
-    let settings = crate::settings::read_from(&settings_path);
+    let mut settings = crate::settings::read_from(&settings_path);
+    crate::settings::apply_secrets(&mut settings);
     if !settings.auto_start_sidecar {
         eprintln!("[gen] sidecar auto-start disabled");
         return;
@@ -57,7 +58,10 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
             .env(
                 "AIGM_CONFIG_PATH",
                 settings_path.to_string_lossy().to_string(),
-            ),
+            )
+            .env("AIGM_GEN_TOKEN", token)
+            .env("AIGM_LLM_API_KEY", &settings.llm.api_key)
+            .env("AIGM_TTS_API_KEY", &settings.tts.api_key),
         Err(error) => {
             eprintln!("[gen] sidecar is not available: {error}");
             return;
@@ -108,6 +112,29 @@ pub fn start<R: Runtime>(app: &AppHandle<R>) {
                 _ => {}
             }
         }
+    });
+}
+
+/// Restarts the sidecar so a new provider key or base URL takes effect.
+pub fn restart<R: Runtime>(app: &AppHandle<R>, token: &str) {
+    stop(app);
+    let port = crate::settings::default_path(app)
+        .ok()
+        .map(|path| crate::settings::read_from(&path).base_url)
+        .and_then(|base_url| url::Url::parse(&base_url).ok())
+        .and_then(|url| url.port_or_known_default())
+        .unwrap_or(8787);
+    let app = app.clone();
+    let token = token.to_string();
+    std::thread::spawn(move || {
+        // Give the terminated process a moment to release the port.
+        for _ in 0..30 {
+            if !service_is_up(port) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        start(&app, &token);
     });
 }
 

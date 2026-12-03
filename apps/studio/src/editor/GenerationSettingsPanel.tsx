@@ -179,7 +179,7 @@ export function GenerationSettingsPanel({
             />
           </div>
           <div className="field">
-            <span className="field-label">API key (선택)</span>
+            <span className="field-label">API key (macOS 키체인 저장)</span>
             <input
               className="text-input"
               type="password"
@@ -264,7 +264,7 @@ export function GenerationSettingsPanel({
             </div>
           </div>
           <div className="field">
-            <span className="field-label">API key (선택)</span>
+            <span className="field-label">API key (macOS 키체인 저장)</span>
             <input
               className="text-input"
               type="password"

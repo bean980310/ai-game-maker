@@ -13,13 +13,15 @@ changing the Rust job queue or the response shape.
 from __future__ import annotations
 
 import base64
+import os
 import sys
 import time
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .comfyui import comfy_config
@@ -58,6 +60,20 @@ app = FastAPI(
     title="AI Game Maker Generation Service",
     version=SERVICE_VERSION,
 )
+
+# The desktop app passes a random token to the bundled sidecar. When the token
+# is absent (pnpm gen:dev) the service stays open for local development.
+SIDECAR_TOKEN = os.getenv("AIGM_GEN_TOKEN", "").strip()
+
+
+@app.middleware("http")
+async def require_sidecar_token(request: Request, call_next):
+    if SIDECAR_TOKEN and request.method != "OPTIONS":
+        expected = f"Bearer {SIDECAR_TOKEN}"
+        if request.headers.get("authorization") != expected:
+            return JSONResponse(status_code=401, content={"detail": "invalid sidecar token"})
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

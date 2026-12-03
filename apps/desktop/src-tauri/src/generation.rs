@@ -28,6 +28,7 @@ pub struct GenerationState {
     cache_dir: PathBuf,
     client: reqwest::Client,
     settings_path: PathBuf,
+    sidecar_token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,7 +70,7 @@ struct AssetRequest {
 }
 
 impl GenerationState {
-    pub fn new(app: &tauri::AppHandle) -> Result<Self, String> {
+    pub fn new(app: &tauri::AppHandle, sidecar_token: &str) -> Result<Self, String> {
         let data_dir = app
             .path()
             .app_data_dir()
@@ -98,6 +99,7 @@ impl GenerationState {
             cache_dir,
             client,
             settings_path,
+            sidecar_token: sidecar_token.to_string(),
         };
         state.init_db()?;
         Ok(state)
@@ -105,6 +107,23 @@ impl GenerationState {
 
     pub fn base_url(&self) -> String {
         crate::settings::read_from(&self.settings_path).base_url
+    }
+
+    fn is_local(&self) -> bool {
+        url::Url::parse(&self.base_url())
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_string))
+            .is_some_and(|host| host == "127.0.0.1" || host == "localhost")
+    }
+
+    /// Attaches the sidecar bearer token only for the local bundled service so
+    /// it is never leaked to a user-configured remote provider.
+    fn authorize(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if self.is_local() && !self.sidecar_token.is_empty() {
+            request.bearer_auth(&self.sidecar_token)
+        } else {
+            request
+        }
     }
 
     fn connect(&self) -> Result<Connection, String> {
@@ -449,9 +468,7 @@ async fn generate(
         request.endpoint
     );
     let response = state
-        .client
-        .post(&url)
-        .json(&request.body)
+        .authorize(state.client.post(&url).json(&request.body))
         .send()
         .await
         .map_err(|error| format!("generation service unreachable ({url}): {error}"))?;
@@ -505,9 +522,12 @@ async fn generate_script(state: &GenerationState, payload: &Value) -> Result<Val
         state.base_url().trim_end_matches('/')
     );
     let response = state
-        .client
-        .post(&url)
-        .json(&json!({ "prompt": prompt, "locale": locale, "existing": existing }))
+        .authorize(
+            state
+                .client
+                .post(&url)
+                .json(&json!({ "prompt": prompt, "locale": locale, "existing": existing })),
+        )
         .send()
         .await
         .map_err(|error| format!("generation service unreachable ({url}): {error}"))?;
@@ -629,9 +649,7 @@ pub fn job_cancel(state: State<GenerationState>, id: String) -> Result<JobRecord
 async fn fetch_service_json(state: &GenerationState, path: &str) -> Result<Value, String> {
     let url = format!("{}{}", state.base_url().trim_end_matches('/'), path);
     let response = state
-        .client
-        .get(&url)
-        .timeout(Duration::from_secs(3))
+        .authorize(state.client.get(&url).timeout(Duration::from_secs(3)))
         .send()
         .await
         .map_err(|error| format!("generation service unreachable ({url}): {error}"))?;
@@ -712,6 +730,7 @@ mod tests {
             cache_dir: cache,
             client: reqwest::Client::new(),
             settings_path: root.join("generation.json"),
+            sidecar_token: "test-token".to_string(),
         }
     }
 

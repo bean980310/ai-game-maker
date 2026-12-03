@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { RecentProject } from "../lib/projects";
+import { UpdateButton } from "./UpdateButton";
 
 interface WelcomeScreenProps {
   recent: RecentProject[];
@@ -63,7 +64,10 @@ export function WelcomeScreen({
             <span>Studio</span>
           </div>
         </div>
-        <span className="welcome-version">Sprint 1 · project lifecycle</span>
+        <div className="welcome-topbar-actions">
+          <span className="welcome-version">Production Beta · Sprint 2</span>
+          <UpdateButton />
+        </div>
       </header>
 
       <main className="welcome-main">
