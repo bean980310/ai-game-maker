@@ -12,6 +12,7 @@ import {
   flowPath,
   projectFromFiles,
   projectToFiles,
+  createBlankProject,
 } from "../src";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -29,6 +30,16 @@ describe("project files", () => {
     const loaded = projectFromFiles(files);
     expect(loaded.meta).toEqual(project.meta);
     expect(projectToFiles(loaded)).toEqual(files);
+  });
+
+  it("creates a blank project with a safe id", () => {
+    const blank = createBlankProject("별빛 우주선", NOW);
+    expect(blank.meta.name).toBe("별빛 우주선");
+    expect(blank.meta.id).toMatch(/^project-[a-z0-9]+$/);
+    expect(blank.entities).toEqual([]);
+    expect(blank.flows).toEqual([]);
+    const english = createBlankProject("My Game", NOW);
+    expect(english.meta.id).toBe("my-game");
   });
 
   it("keeps project.json free of entities and flows", () => {

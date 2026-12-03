@@ -32,7 +32,7 @@ export function DevSmoke({
 }: {
   root: string;
   update: (mutate: (draft: Project) => void, key?: string) => void;
-  save: () => Promise<void>;
+  save: () => Promise<boolean>;
 }) {
   const started = useRef(false);
 

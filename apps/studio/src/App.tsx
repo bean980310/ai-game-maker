@@ -1,5 +1,10 @@
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { EditorShell } from "./editor/EditorShell";
 
 export default function App() {
-  return <EditorShell />;
+  return (
+    <ErrorBoundary>
+      <EditorShell />
+    </ErrorBoundary>
+  );
 }

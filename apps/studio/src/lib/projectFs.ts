@@ -14,24 +14,12 @@ export const tauriProjectFs: ProjectFs = {
   exists: (root) => invoke<boolean>("project_exists", { root }),
 };
 
-export interface ProjectContext {
-  store: ProjectStore;
-  root: string;
-  mode: ProjectMode;
-}
-
 /**
- * Opens the demo project location. Tauri writes through the Rust file layer;
- * a browser session gets an in-memory store so the editor stays usable there.
+ * Creates a store for a project root. Browser sessions get an independent
+ * in-memory filesystem; the editor only uses it for the demo project.
  */
-export async function openProjectContext(): Promise<ProjectContext> {
-  if (isTauri()) {
-    const root = await invoke<string>("project_default_root");
-    return { store: new ProjectStore(tauriProjectFs), root, mode: "tauri" };
-  }
-  return {
-    store: new ProjectStore(createMemoryProjectFs()),
-    root: "memory://demo-vn",
-    mode: "memory",
-  };
+export function createProjectStore(
+  mode: ProjectMode = isTauri() ? "tauri" : "memory",
+): ProjectStore {
+  return new ProjectStore(mode === "tauri" ? tauriProjectFs : createMemoryProjectFs());
 }

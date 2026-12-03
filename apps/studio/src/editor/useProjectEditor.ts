@@ -5,11 +5,25 @@ import {
   addEntity,
   addFlow,
   addLineNode,
+  createBlankProject,
   createDemoProject,
   deleteNode,
 } from "@aigm/project";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { openProjectContext, type ProjectMode } from "../lib/projectFs";
+import { createProjectStore, type ProjectMode } from "../lib/projectFs";
+import {
+  chooseProjectFolder,
+  copyProjectAssets,
+  createProjectDir,
+  listRecentProjects,
+  lockProject,
+  removeRecentProject,
+  touchRecentProject,
+  unlockProject,
+  type RecentProject,
+} from "../lib/projects";
 
 export type EditorView = "story" | "preview" | "ai" | "kits" | "system";
 
@@ -20,8 +34,9 @@ export type Selection =
   | null;
 
 interface EditorState {
-  status: "loading" | "ready" | "error";
+  status: "booting" | "welcome" | "ready" | "error";
   error: string | null;
+  recent: RecentProject[];
   project: Project | null;
   root: string;
   mode: ProjectMode;
@@ -35,7 +50,17 @@ interface EditorState {
 }
 
 type Action =
-  | { type: "load"; project: Project; root: string; mode: ProjectMode }
+  | {
+      type: "load";
+      project: Project;
+      root: string;
+      mode: ProjectMode;
+      recent?: RecentProject[];
+    }
+  | { type: "welcome"; recent: RecentProject[] }
+  | { type: "recent"; recent: RecentProject[] }
+  | { type: "relocate"; root: string; recent: RecentProject[] }
+  | { type: "close"; recent: RecentProject[] }
   | { type: "error"; message: string }
   | { type: "view"; view: EditorView }
   | { type: "select"; selection: Selection }
@@ -52,8 +77,9 @@ type Action =
   | { type: "deleteAsset"; id: string };
 
 const initialState: EditorState = {
-  status: "loading",
+  status: "booting",
   error: null,
+  recent: [],
   project: null,
   root: "",
   mode: "memory",
@@ -93,6 +119,7 @@ function reducer(state: EditorState, action: Action): EditorState {
         ...state,
         status: "ready",
         error: null,
+        recent: action.recent ?? state.recent,
         project: action.project,
         root: action.root,
         mode: action.mode,
@@ -104,6 +131,55 @@ function reducer(state: EditorState, action: Action): EditorState {
         dirty: false,
         lastKey: null,
         savedAt: new Date().toISOString(),
+      };
+
+    case "welcome":
+      return {
+        ...state,
+        status: "welcome",
+        error: null,
+        recent: action.recent,
+        project: null,
+        root: "",
+        mode: "memory",
+        view: "story",
+        selection: null,
+        undo: [],
+        redo: [],
+        dirty: false,
+        lastKey: null,
+        savedAt: null,
+      };
+
+    case "recent":
+      return { ...state, recent: action.recent };
+
+    case "relocate":
+      return {
+        ...state,
+        root: action.root,
+        recent: action.recent,
+        dirty: false,
+        lastKey: null,
+        savedAt: new Date().toISOString(),
+      };
+
+    case "close":
+      return {
+        ...state,
+        status: "welcome",
+        error: null,
+        recent: action.recent,
+        project: null,
+        root: "",
+        mode: "memory",
+        view: "story",
+        selection: null,
+        undo: [],
+        redo: [],
+        dirty: false,
+        lastKey: null,
+        savedAt: null,
       };
 
     case "error":
@@ -255,6 +331,7 @@ function errorMessage(error: unknown): string {
 export function useProjectEditor() {
   const [state, dispatch] = useReducer(reducer, initialState);
   const storeRef = useRef<ProjectStore | null>(null);
+  const openedRootRef = useRef<string | null>(null);
   const stateRef = useRef(state);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -263,29 +340,105 @@ export function useProjectEditor() {
     stateRef.current = state;
   }, [state]);
 
+  const save = useCallback(async (): Promise<boolean> => {
+    const current = stateRef.current;
+    const store = storeRef.current;
+    if (!current.project || !store || current.status !== "ready") return true;
+
+    setSaving(true);
+    setSaveError(null);
+    const project = current.project;
+    try {
+      await store.save(current.root, project);
+      if (stateRef.current.project === project) {
+        dispatch({ type: "saved", at: new Date().toISOString() });
+      }
+      return true;
+    } catch (error) {
+      setSaveError(errorMessage(error));
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  const openRoot = useCallback(
+    async (root: string) => {
+      const current = stateRef.current;
+      if (current.status === "ready" && current.dirty) {
+        const saved = await save();
+        if (!saved) throw new Error("현재 프로젝트를 저장하지 못했습니다.");
+      }
+
+      const acquired = await lockProject(root);
+      if (!acquired) {
+        throw new Error("이 프로젝트는 다른 창이나 프로세스에서 열려 있습니다.");
+      }
+
+      const store = createProjectStore("tauri");
+      try {
+        const project = await store.load(root);
+        const previous = openedRootRef.current;
+        if (previous && previous !== root) {
+          await unlockProject(previous).catch(() => {});
+        }
+        openedRootRef.current = root;
+        storeRef.current = store;
+        const recent = await touchRecentProject(root, project.meta.name).catch(
+          () => stateRef.current.recent,
+        );
+        dispatch({ type: "load", project, root, mode: "tauri", recent });
+        setSaveError(null);
+      } catch (error) {
+        await unlockProject(root).catch(() => {});
+        throw error;
+      }
+    },
+    [save],
+  );
+
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
-        const context = await openProjectContext();
-        if (cancelled) return;
-        storeRef.current = context.store;
-
-        const exists = await context.store.exists(context.root);
-        let project: Project;
-        if (exists) {
-          project = await context.store.load(context.root);
-        } else {
-          project = createDemoProject();
-          await context.store.save(context.root, project);
+        if (!isTauri()) {
+          const forceWelcome =
+            import.meta.env.DEV && new URLSearchParams(window.location.search).has("welcome");
+          if (forceWelcome) {
+            dispatch({ type: "welcome", recent: [] });
+            return;
+          }
+          const store = createProjectStore("memory");
+          storeRef.current = store;
+          const root = "memory://demo";
+          const project = createDemoProject();
+          await store.save(root, project);
+          if (!cancelled) {
+            dispatch({ type: "load", project, root, mode: "memory" });
+          }
+          return;
         }
+
+        const recent = await listRecentProjects();
         if (cancelled) return;
-        dispatch({
-          type: "load",
-          project,
-          root: context.root,
-          mode: context.mode,
-        });
+        if (recent[0]) {
+          const store = createProjectStore("tauri");
+          const exists = await store.exists(recent[0].path).catch(() => false);
+          if (exists) {
+            try {
+              await openRoot(recent[0].path);
+              return;
+            } catch {
+              // Keep the entry: the project may simply be locked elsewhere.
+            }
+          } else {
+            await removeRecentProject(recent[0].path).catch(() => {});
+          }
+        }
+        const remaining = await listRecentProjects().catch(() => []);
+        if (!cancelled) {
+          dispatch({ type: "welcome", recent: remaining });
+        }
       } catch (error) {
         if (!cancelled) {
           dispatch({ type: "error", message: errorMessage(error) });
@@ -295,26 +448,146 @@ export function useProjectEditor() {
     return () => {
       cancelled = true;
     };
+  }, [openRoot]);
+
+  const createProject = useCallback(
+    async (name: string) => {
+      if (!isTauri()) {
+        throw new Error("프로젝트 생성은 데스크탑 앱에서만 가능합니다.");
+      }
+      const root = await createProjectDir(name);
+      const store = createProjectStore("tauri");
+      const project = createBlankProject(name);
+      await store.save(root, project);
+      await openRoot(root);
+    },
+    [openRoot],
+  );
+
+  const openProject = useCallback(async () => {
+    const root = await chooseProjectFolder();
+    if (root) await openRoot(root);
+  }, [openRoot]);
+
+  const openRecent = useCallback(
+    async (root: string) => {
+      await openRoot(root);
+    },
+    [openRoot],
+  );
+
+  const forgetRecent = useCallback(async (root: string) => {
+    const recent = await removeRecentProject(root);
+    dispatch({ type: "recent", recent });
   }, []);
+
+  const saveAs = useCallback(async () => {
+    const current = stateRef.current;
+    if (!current.project) return;
+    if (!isTauri()) {
+      throw new Error("다른 이름으로 저장은 데스크탑 앱에서만 가능합니다.");
+    }
+
+    const destination = await chooseProjectFolder("다른 이름으로 저장할 폴더 선택");
+    if (!destination) return;
+    if (destination === current.root) {
+      await save();
+      return;
+    }
+    const currentPrefix = current.root.endsWith("/") ? current.root : `${current.root}/`;
+    if (destination.startsWith(currentPrefix)) {
+      throw new Error("현재 프로젝트 폴더 안에는 저장할 수 없습니다.");
+    }
+
+    const store = createProjectStore("tauri");
+    const existing = await store.exists(destination);
+    if (existing) {
+      throw new Error(
+        "이미 프로젝트가 있는 폴더에는 저장할 수 없습니다. 빈 폴더를 선택하세요.",
+      );
+    }
+
+    const acquired = await lockProject(destination);
+    if (!acquired) {
+      throw new Error("대상 폴더가 다른 창에서 열려 있습니다.");
+    }
+
+    try {
+      await copyProjectAssets(current.root, destination);
+      await store.save(destination, current.project);
+    } catch (error) {
+      await unlockProject(destination).catch(() => {});
+      throw error;
+    }
+
+    const previous = openedRootRef.current;
+    if (previous && previous !== destination) {
+      await unlockProject(previous).catch(() => {});
+    }
+    openedRootRef.current = destination;
+    storeRef.current = store;
+    const recent = await touchRecentProject(destination, current.project.meta.name).catch(
+      () => stateRef.current.recent,
+    );
+    dispatch({ type: "relocate", root: destination, recent });
+    setSaveError(null);
+  }, [save]);
+
+  const closeProject = useCallback(async () => {
+    const current = stateRef.current;
+    if (current.status === "ready" && current.dirty) {
+      const saved = await save();
+      if (!saved) return;
+    }
+    const root = openedRootRef.current;
+    if (root) await unlockProject(root).catch(() => {});
+    openedRootRef.current = null;
+    storeRef.current = null;
+    const recent = await listRecentProjects().catch(() => stateRef.current.recent);
+    setSaveError(null);
+    dispatch({ type: "close", recent });
+  }, [save]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onCloseRequested(async (event) => {
+        const current = stateRef.current;
+        if (current.status === "ready" && current.project && current.dirty) {
+          event.preventDefault();
+          const saved = await save();
+          if (saved) {
+            await getCurrentWindow().destroy();
+          }
+        }
+      })
+      .then((stop) => {
+        unlisten = stop;
+      });
+    return () => {
+      unlisten?.();
+    };
+  }, [save]);
+
+  useEffect(() => {
+    if (state.status !== "ready" || !state.dirty || !state.project) return;
+    const timer = setTimeout(() => {
+      void save();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [state.project, state.dirty, state.status, save]);
+
+  useEffect(
+    () => () => {
+      const root = openedRootRef.current;
+      if (root) void unlockProject(root);
+    },
+    [],
+  );
 
   const update = useCallback((mutate: (draft: Project) => void, key?: string) => {
     dispatch({ type: "update", mutate, key });
-  }, []);
-
-  const save = useCallback(async () => {
-    const current = stateRef.current;
-    const store = storeRef.current;
-    if (!current.project || !store) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await store.save(current.root, current.project);
-      dispatch({ type: "saved", at: new Date().toISOString() });
-    } catch (error) {
-      setSaveError(errorMessage(error));
-    } finally {
-      setSaving(false);
-    }
   }, []);
 
   return {
@@ -323,6 +596,12 @@ export function useProjectEditor() {
     saveError,
     update,
     save,
+    createProject,
+    openProject,
+    openRecent,
+    forgetRecent,
+    saveAs,
+    closeProject,
     select: useCallback((selection: Selection) => dispatch({ type: "select", selection }), []),
     setView: useCallback((view: EditorView) => dispatch({ type: "view", view }), []),
     undo: useCallback(() => dispatch({ type: "undo" }), []),

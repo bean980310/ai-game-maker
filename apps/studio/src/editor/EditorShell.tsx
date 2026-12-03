@@ -10,6 +10,8 @@ import { ProjectTree } from "./ProjectTree";
 import { StoryPanel } from "./StoryPanel";
 import { SystemPanel } from "./SystemPanel";
 import { KitsPanel } from "./KitsPanel";
+import { ProjectMenu } from "./ProjectMenu";
+import { WelcomeScreen } from "./WelcomeScreen";
 import { useProjectEditor, type EditorView, type Selection } from "./useProjectEditor";
 
 const VIEW_LABELS: Record<EditorView, string> = {
@@ -83,12 +85,24 @@ export function EditorShell() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [save, undo, redo]);
 
-  if (state.status === "loading") {
+  if (state.status === "booting") {
     return (
       <div className="editor-loading">
         <div className="brand-mark">AG</div>
         <p>프로젝트 로딩 중…</p>
       </div>
+    );
+  }
+
+  if (state.status === "welcome") {
+    return (
+      <WelcomeScreen
+        recent={state.recent}
+        onCreate={editor.createProject}
+        onOpen={editor.openProject}
+        onOpenRecent={editor.openRecent}
+        onForget={editor.forgetRecent}
+      />
     );
   }
 
@@ -155,11 +169,15 @@ export function EditorShell() {
           </div>
         </div>
 
-        <div className="project-chip">
-          <span className={`save-dot${state.dirty ? " dirty" : ""}`} aria-hidden="true" />
-          <strong>{project.meta.name}</strong>
-          <span>{state.dirty ? "unsaved" : "saved"}</span>
-        </div>
+        <ProjectMenu
+          name={project.meta.name}
+          dirty={state.dirty}
+          saving={editor.saving}
+          onNew={editor.closeProject}
+          onOpen={editor.openProject}
+          onSaveAs={editor.saveAs}
+          onClose={editor.closeProject}
+        />
 
         <nav className="mode-tabs" aria-label="편집 모드">
           {(Object.keys(VIEW_LABELS) as EditorView[]).map((view) => (
@@ -283,11 +301,13 @@ export function EditorShell() {
         <span className="statusbar-spacer" />
         {editor.saveError && <span className="statusbar-error">{editor.saveError}</span>}
         <span>
-          {state.dirty
-            ? "unsaved changes"
-            : state.savedAt
-              ? `saved ${formatTime(state.savedAt)}`
-              : ""}
+          {editor.saving
+            ? "자동 저장 중…"
+            : state.dirty
+              ? "자동 저장 대기"
+              : state.savedAt
+                ? `저장됨 ${formatTime(state.savedAt)}`
+                : "자동 저장 대기"}
         </span>
       </footer>
 

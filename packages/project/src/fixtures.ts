@@ -151,3 +151,35 @@ export function createDemoProject(now: string = new Date().toISOString()): Proje
     ],
   });
 }
+
+/**
+ * Blank VN project for the "new project" flow. Korean names fall back to a
+ * timestamped id because project ids double as file names.
+ */
+export function createBlankProject(
+  name: string,
+  now: string = new Date().toISOString(),
+): Project {
+  const trimmed = name.trim() || "새 프로젝트";
+  const slug = trimmed
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
+    .slice(0, 48);
+  const id = slug || `project-${Date.now().toString(36)}`;
+  return ProjectSchema.parse({
+    meta: {
+      id,
+      name: trimmed,
+      description: "",
+      schemaVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+      defaultLocale: "ko",
+    },
+    settings: { genre: "vn" },
+    entities: [],
+    flows: [],
+    assets: [],
+  });
+}

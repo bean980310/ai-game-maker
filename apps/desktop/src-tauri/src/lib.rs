@@ -1,6 +1,7 @@
 mod export;
 mod generation;
 mod project_files;
+mod projects;
 mod settings;
 mod sidecar;
 
@@ -32,11 +33,20 @@ fn ping(name: String) -> PingResponse {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             let state = generation::GenerationState::new(app.handle())
                 .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             app.manage(state);
+            app.manage(projects::ProjectLockState::default());
             sidecar::start(app.handle());
             Ok(())
         })
@@ -55,6 +65,13 @@ pub fn run() {
             generation::generation_capabilities,
             settings::generation_settings_get,
             settings::generation_settings_set,
+            projects::project_create_dir,
+            projects::recent_list,
+            projects::recent_touch,
+            projects::recent_remove,
+            projects::project_lock,
+            projects::project_unlock,
+            projects::project_copy_assets,
             export::export_project,
             export::open_export
         ])

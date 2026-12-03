@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **S10 — AI 생성 서비스 사용자 지정**
+현재 단계: **Production Beta · Sprint 1 — 프로젝트 수명주기 & 데이터 안전**
 
 ## 구성
 
@@ -290,6 +290,22 @@ AIGM_TTS_URL=http://127.0.0.1:8880/v1 AIGM_TTS_MODEL=tts-1 pnpm dev
 - 장면 인스펙터에서 BGM 에셋을 선택하고, GENERATE에서 BGM을 생성할 수 있습니다.
 - 익스포트 플레이어도 같은 볼륨 설정을 사용합니다.
 
+## Production Beta · Sprint 1 (프로젝트 수명주기)
+
+- **웰컴 화면**: 새 프로젝트 만들기, 기존 프로젝트 폴더 열기, 최근 프로젝트 목록
+- 마지막 프로젝트 자동 복원, 최근 목록은 앱 데이터의 `recent-projects.json`에 저장
+- **프로젝트 잠금**: `.aigm.lock` + single-instance 플러그인으로 동시 편집 방지
+- **자동 저장**: 편집 후 1.5초 디바운스 저장, 창 닫기 전 저장
+- **백업**: 기존 `.bak` + `backups/<timestamp>/` 로테이션 (10분 간격, 최대 10개)
+- **프로젝트 메뉴**: 목록/새 프로젝트, 열기, 다른 이름으로 저장, 닫기
+- Error Boundary와 복구 안내
+
+`다른 이름으로 저장`은 안전을 위해 **비어 있는 폴더만** 허용합니다. 기존 프로젝트가
+있는 폴더에 덮어쓰면 이전 엔티티 파일이 남아 데이터가 섞일 수 있기 때문입니다.
+
+개발용 브라우저 모드에서는 기존처럼 데모 프로젝트를 자동으로 엽니다.
+웰컴 화면만 확인하려면 `http://localhost:5173/?welcome`을 사용하세요.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -366,7 +382,9 @@ pnpm dev
 | `pnpm app:dev` | Tauri 앱만 |
 | `pnpm build` | 워크스페이스 전체 빌드 (플레이어 템플릿 포함) |
 | `pnpm build:player` | 익스포트용 단일 HTML 플레이어 빌드 |
-| `pnpm check` | TS 타입체크 + `cargo check` + ruff |
+| `pnpm check` | TS 타입체크 + `cargo check` + ruff + ESLint |
+| `pnpm lint` / `pnpm format` | ESLint / Prettier |
+| `pnpm format:check` | 포맷 검사 (CI) |
 | `pnpm test` | 엔진/프로젝트 vitest + pytest + cargo test |
 | `pnpm test:py` / `pnpm test:rust` | 개별 테스트 |
 | `pnpm test:integration` | Rust→Python 통합 테스트 (Python 서비스 필요) |
@@ -465,7 +483,17 @@ S10:
 - [x] 사이드카에 설정 경로/포트 전달, 외부 URL이면 로컬 사이드카 생략
 - [x] 테스트: engine 13 · schema 7 · project 24 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 23 · rust 17 (+3 integration)
 
+Production Beta Sprint 1:
+
+- [x] git 기준선 + CI(TS/vitest/pytest/cargo/clippy/format)
+- [x] 웰컴 화면, 새 프로젝트/폴더 열기, 최근 프로젝트/마지막 복원
+- [x] 단일 인스턴스 + `.aigm.lock` 프로젝트 잠금
+- [x] 자동 저장, 닫기 전 저장, Error Boundary
+- [x] `.bak` + 10분 간격 백업 10개 로테이션
+- [x] 프로젝트 메뉴(열기/다른 이름 저장/닫기)
+- [x] 테스트: engine 13 · schema 7 · project 25 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 23 · rust 22 (+3 integration)
+
 ## 참고
 
-- 개발 편의를 위해 `tauri.conf.json`의 CSP는 `null`입니다. 배포 전에 조여야 합니다.
-- S10에서 Python 사이드카 번들, TCG 카드 편집기, 서명/노타리제이션을 추가합니다.
+- 개발 편의를 위해 `tauri.conf.json`의 CSP는 `null`입니다. Sprint 2에서 조입니다.
+- 다음: Sprint 2 — CSP, 키체인, 사이드카 토큰, 서명/노타리제이션 파이프라인, 자동 업데이트.

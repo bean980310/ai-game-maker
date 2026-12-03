@@ -12,7 +12,7 @@
     "gen:dev": "uv run --directory services/gen uvicorn app.main:app --reload --host 127.0.0.1 --port 8787",
     "app:dev": "pnpm build:player && pnpm --filter @aigm/desktop dev",
     "build": "pnpm build:player && pnpm -r --if-present build",
-    "check": "pnpm -r --if-present check && uv run --directory services/gen ruff check . && pnpm lint",
+    "check": "pnpm -r --if-present check && uv run --directory services/gen ruff check . && uv run --directory services/gen ruff format --check . && pnpm lint",
     "test": "pnpm -r --if-present test && pnpm test:py && pnpm test:rust",
     "test:py": "uv run --directory services/gen pytest",
     "test:rust": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
