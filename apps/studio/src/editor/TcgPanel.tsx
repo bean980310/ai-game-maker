@@ -7,6 +7,7 @@ import {
   getTcgResource,
   readDeckPreset,
   selectTcgView,
+  uniqueDeckPresetName,
   simulateTcgGames,
   type TcgDeckPreset,
   type TcgSimulationResult,
@@ -55,6 +56,9 @@ export function TcgPanel({
     { name: string; cards: string[] }[] | null
   >(null);
   const [pendingSelected, setPendingSelected] = useState<Set<number>>(new Set());
+  const [pendingResolutions, setPendingResolutions] = useState<
+    Record<number, "skip" | "rename" | "overwrite">
+  >({});
 
   const deck = project.settings.kits.tcg.playerDeck;
   const deckRef = useRef(deck);
@@ -124,6 +128,12 @@ export function TcgPanel({
       setPresetError(null);
       setPendingPresets(prepared);
       setPendingSelected(new Set(prepared.map((_, index) => index)));
+      const taken = new Set(presets.map((entry) => entry.preset.name));
+      const resolutions: Record<number, "skip" | "rename" | "overwrite"> = {};
+      prepared.forEach((preset, index) => {
+        if (taken.has(preset.name)) resolutions[index] = "rename";
+      });
+      setPendingResolutions(resolutions);
       setPresetMessage(null);
     } catch (error) {
       setPresetError(error instanceof Error ? error.message : String(error));
@@ -132,31 +142,80 @@ export function TcgPanel({
 
   const confirmPendingImport = () => {
     if (!pendingPresets) return;
-    const selected = pendingPresets.filter((_, index) => pendingSelected.has(index));
+    const selected = pendingPresets
+      .map((preset, index) => ({ preset, index }))
+      .filter(({ index }) => pendingSelected.has(index));
     if (selected.length === 0) {
       setPresetError("가져올 프리셋을 선택하세요.");
       return;
     }
+
+    const taken = new Set(presets.map((entry) => entry.preset.name));
+    const additions: {
+      name: string;
+      cards: string[];
+      overwriteId?: string;
+    }[] = [];
+    for (const { preset, index } of selected) {
+      const existing = presets.find((entry) => entry.preset.name === preset.name);
+      if (!existing) {
+        additions.push({ name: preset.name, cards: preset.cards });
+        taken.add(preset.name);
+        continue;
+      }
+      const resolution = pendingResolutions[index] ?? "rename";
+      if (resolution === "skip") continue;
+      if (resolution === "overwrite") {
+        additions.push({
+          name: preset.name,
+          cards: preset.cards,
+          overwriteId: existing.entity.id,
+        });
+        continue;
+      }
+      const name = uniqueDeckPresetName(preset.name, [...taken]);
+      taken.add(name);
+      additions.push({ name, cards: preset.cards });
+    }
+    if (additions.length === 0) {
+      setPresetError("가져올 프리셋이 없습니다.");
+      return;
+    }
+
     onUpdate((draft) => {
-      for (const document of selected) {
-        let index = 1;
-        while (draft.entities.some((entity) => entity.id === `deck-${index}`)) {
-          index += 1;
+      let counter = 1;
+      const nextId = () => {
+        while (draft.entities.some((entity) => entity.id === `deck-${counter}`)) {
+          counter += 1;
+        }
+        return `deck-${counter++}`;
+      };
+      for (const addition of additions) {
+        if (addition.overwriteId) {
+          const target = draft.entities.find((entity) => entity.id === addition.overwriteId);
+          if (target) {
+            target.name = addition.name;
+            target.components[TCG_DECK_COMPONENT] = {
+              cards: addition.cards,
+            };
+            continue;
+          }
         }
         draft.entities.push({
-          id: `deck-${index}`,
+          id: nextId(),
           kind: "tcg.deck",
-          name: document.name,
+          name: addition.name,
           tags: ["imported"],
           components: {
-            [TCG_DECK_COMPONENT]: { cards: document.cards },
+            [TCG_DECK_COMPONENT]: { cards: addition.cards },
           },
         });
       }
     }, "tcg:deck:import");
-    setPresetMessage(`${selected.length}개 프리셋을 가져왔습니다.`);
+    setPresetMessage(`${additions.length}개 프리셋을 가져왔습니다.`);
     setPendingPresets(null);
     setPendingSelected(new Set());
+    setPendingResolutions({});
   };
 
   const exportAllPresets = async () => {
@@ -719,26 +778,49 @@ export function TcgPanel({
                   </div>
                 </div>
                 <ul className="preset-preview-list">
-                  {pendingPresets.map((preset, index) => (
-                    <li key={`${preset.name}:${index}`}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={pendingSelected.has(index)}
-                          onChange={() =>
-                            setPendingSelected((current) => {
-                              const next = new Set(current);
-                              if (next.has(index)) next.delete(index);
-                              else next.add(index);
-                              return next;
-                            })
-                          }
-                        />
-                        <strong>{preset.name}</strong>
-                        <span>{preset.cards.length} cards</span>
-                      </label>
-                    </li>
-                  ))}
+                  {pendingPresets.map((preset, index) => {
+                    const conflict = presets.some((entry) => entry.preset.name === preset.name);
+                    return (
+                      <li key={`${preset.name}:${index}`}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={pendingSelected.has(index)}
+                            onChange={() =>
+                              setPendingSelected((current) => {
+                                const next = new Set(current);
+                                if (next.has(index)) next.delete(index);
+                                else next.add(index);
+                                return next;
+                              })
+                            }
+                          />
+                          <strong>{preset.name}</strong>
+                          <span>{preset.cards.length} cards</span>
+                          {conflict ? (
+                            <select
+                              className="select-input"
+                              aria-label={`${preset.name} 충돌 처리`}
+                              value={pendingResolutions[index] ?? "rename"}
+                              onChange={(event) =>
+                                setPendingResolutions((current) => ({
+                                  ...current,
+                                  [index]: event.target.value as
+                                    "skip" | "rename" | "overwrite",
+                                }))
+                              }
+                            >
+                              <option value="rename">이름 바꾸기</option>
+                              <option value="overwrite">덮어쓰기</option>
+                              <option value="skip">건너뛰기</option>
+                            </select>
+                          ) : (
+                            <span className="tag">새 덱</span>
+                          )}
+                        </label>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}

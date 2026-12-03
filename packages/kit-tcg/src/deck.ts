@@ -237,3 +237,11 @@ export function parseDeckPresetBundle(raw: unknown): DeckPresetBundle | null {
   if (presets.length === 0) return null;
   return { format: DECK_BUNDLE_FORMAT, version: DECK_BUNDLE_VERSION, presets };
 }
+
+export function uniqueDeckPresetName(name: string, taken: readonly string[]): string {
+  const trimmed = name.trim() || "덱 프리셋";
+  if (!taken.includes(trimmed)) return trimmed;
+  let index = 2;
+  while (taken.includes(`${trimmed} (${index})`)) index += 1;
+  return `${trimmed} (${index})`;
+}

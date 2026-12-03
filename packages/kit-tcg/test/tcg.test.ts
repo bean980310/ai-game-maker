@@ -8,6 +8,7 @@ import {
   compareDecks,
   createDeckPresetBundle,
   createDeckPresetDocument,
+  uniqueDeckPresetName,
   parseDeckPresetBundle,
   parseDeckPresetDocument,
   readDeckPreset,
@@ -495,5 +496,13 @@ describe("deck preset bundles", () => {
         presets: [],
       }),
     ).toBeNull();
+  });
+});
+
+describe("deck preset name conflicts", () => {
+  it("keeps free names and suffixes duplicates", () => {
+    expect(uniqueDeckPresetName("공격", [])).toBe("공격");
+    expect(uniqueDeckPresetName("공격", ["공격"])).toBe("공격 (2)");
+    expect(uniqueDeckPresetName("공격", ["공격", "공격 (2)"])).toBe("공격 (3)");
   });
 });

@@ -233,10 +233,14 @@ pub fn project_import_archive(app: tauri::AppHandle, source: String) -> Result<S
 mod tests {
     use super::*;
     use crate::project_files::unix_millis;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_dir(tag: &str) -> PathBuf {
+        let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "aigm-archive-{tag}-{}-{}",
+            "aigm-archive-{tag}-{}-{}-{unique}",
             std::process::id(),
             unix_millis()
         ));

@@ -14,6 +14,7 @@ import {
   snapshotRpgView,
   type RpgDifficulty,
   type RpgEnemy,
+  type DifficultySuggestion,
   type RpgEnemyBatchResult,
   type RpgEnemyDefinition,
   type RpgSessionSnapshot,
@@ -51,6 +52,7 @@ export function RpgPanel({
   const [batchReport, setBatchReport] = useState<RpgEnemyBatchResult[] | null>(null);
   const [enemyMessage, setEnemyMessage] = useState<string | null>(null);
   const [suggestBusy, setSuggestBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState<Record<string, DifficultySuggestion>>({});
   const [simReport, setSimReport] = useState<RpgSimulationResult | null>(null);
 
   const publish = useCallback(() => {
@@ -138,7 +140,7 @@ export function RpgPanel({
       try {
         const updates = enemies.map(({ entity, enemy }) => ({
           entityId: entity.id,
-          tier: suggestDifficulty(enemy, { games: 20, seed: 20260101 }).tier,
+          suggestion: suggestDifficulty(enemy, { games: 20, seed: 20260101 }),
         }));
         onUpdate((draft) => {
           for (const update of updates) {
@@ -152,11 +154,18 @@ export function RpgPanel({
               attack: current.attack,
               defense: current.defense,
               xp: current.xp,
-              tier: update.tier,
+              tier: update.suggestion.tier,
               group: current.group,
             };
           }
         }, "rpg:enemies:suggest");
+        setSuggestions((current) => {
+          const next = { ...current };
+          for (const update of updates) {
+            next[update.entityId] = update.suggestion;
+          }
+          return next;
+        });
         setEnemyMessage(`${updates.length}개 적 난이도를 갱신했습니다.`);
       } finally {
         setSuggestBusy(false);
@@ -510,6 +519,12 @@ export function RpgPanel({
                   >
                     제안
                   </button>
+                  {suggestions[entity.id] && (
+                    <span className="suggestion-note" title={suggestions[entity.id]?.reason}>
+                      {suggestions[entity.id]?.winRate}% ·{" "}
+                      {suggestions[entity.id]?.averageTurns}t
+                    </span>
+                  )}
                   <div className="session-actions">
                     <button
                       type="button"

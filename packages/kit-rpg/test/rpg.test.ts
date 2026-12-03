@@ -349,6 +349,8 @@ describe("difficulty suggestion", () => {
     );
     expect(easy.tier).toBe("easy");
     expect(easy.winRate).toBe(100);
+    expect(easy.wins).toBe(10);
+    expect(easy.reason).toContain("easy");
 
     const boss = suggestDifficulty(
       {
@@ -364,5 +366,6 @@ describe("difficulty suggestion", () => {
     );
     expect(boss.tier).toBe("boss");
     expect(boss.winRate).toBe(0);
+    expect(boss.losses).toBe(10);
   });
 });

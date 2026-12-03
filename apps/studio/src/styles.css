@@ -4293,3 +4293,26 @@ body {
   font-size: 9px;
   color: var(--text-faint);
 }
+
+.suggestion-note {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.search-template-editor {
+  margin-top: 8px;
+}
+
+.search-template-editor textarea {
+  width: 100%;
+  min-height: 90px;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.search-template-editor .search-hint {
+  margin: 4px 2px 0;
+}

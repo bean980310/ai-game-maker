@@ -140,6 +140,11 @@ export interface DifficultySuggestion {
   tier: RpgDifficulty;
   winRate: number;
   games: number;
+  wins: number;
+  losses: number;
+  averageTurns: number;
+  averageHpPercent: number;
+  reason: string;
 }
 
 /** Suggests a tier from a short greedy simulation against the player. */
@@ -160,5 +165,10 @@ export function suggestDifficulty(
     tier,
     winRate: Number((winRate * 100).toFixed(1)),
     games: result.games,
+    wins: result.wins,
+    losses: result.losses,
+    averageTurns: result.averageTurns,
+    averageHpPercent: result.averageHpPercent,
+    reason: `${result.games}판 중 ${result.wins}승 (승률 ${(winRate * 100).toFixed(1)}%). 80/50/20% 기준으로 ${tier}을 추천합니다.`,
   };
 }

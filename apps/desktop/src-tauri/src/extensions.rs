@@ -30,6 +30,10 @@ pub struct HistoryRecord {
     pub at: u64,
     pub action: String,
     pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<Value>,
+    #[serde(default)]
+    pub restorable: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -60,15 +64,31 @@ fn read_history(dir: &Path) -> Vec<HistoryRecord> {
     serde_json::from_str(&text).unwrap_or_default()
 }
 
-fn append_history(dir: &Path, action: &str, file: &str) -> Result<(), String> {
+fn read_manifest_value(path: &Path) -> Option<Value> {
+    let text = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn append_history(
+    dir: &Path,
+    action: &str,
+    file: &str,
+    previous: Option<Value>,
+) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
     let mut records = read_history(dir);
+    let mut at = crate::project_files::unix_millis();
+    while records.iter().any(|entry| entry.at == at) {
+        at = at.saturating_add(1);
+    }
     records.insert(
         0,
         HistoryRecord {
-            at: crate::project_files::unix_millis(),
+            at,
             action: action.to_string(),
             file: file.to_string(),
+            previous,
+            restorable: true,
         },
     );
     records.truncate(MAX_HISTORY);
@@ -216,8 +236,11 @@ pub fn extensions_import<R: tauri::Runtime>(
     } else {
         "import"
     };
+    let previous = overwrite
+        .as_deref()
+        .and_then(|file| read_manifest_value(&dir.join(file)));
     let file = import_manifest(Path::new(&source), &dir, overwrite.as_deref())?;
-    append_history(&dir, action, &file)?;
+    append_history(&dir, action, &file, previous)?;
     crate::diagnostics::log("info", &format!("imported extension manifest {file}"));
     Ok(file)
 }
@@ -244,10 +267,54 @@ pub fn extensions_delete<R: tauri::Runtime>(
     file: String,
 ) -> Result<(), String> {
     let dir = extensions_dir(&app)?;
+    let previous = read_manifest_value(&dir.join(&file));
     delete_manifest(&dir, &file)?;
-    append_history(&dir, "delete", &file)?;
+    append_history(&dir, "delete", &file, previous)?;
     crate::diagnostics::log("info", &format!("deleted extension manifest {file}"));
     Ok(())
+}
+
+fn restore_history(dir: &Path, at: u64) -> Result<String, String> {
+    let records = read_history(dir);
+    let record = records
+        .iter()
+        .find(|entry| entry.at == at)
+        .ok_or_else(|| format!("history entry not found: {at}"))?;
+    if !record.restorable {
+        return Err("this history entry cannot be restored".to_string());
+    }
+    validate_manifest_file_name(&record.file)?;
+    let target = dir.join(&record.file);
+    let current = read_manifest_value(&target);
+    match record.previous.clone() {
+        Some(previous) => {
+            let text = serde_json::to_string_pretty(&previous)
+                .map_err(|error| format!("serialize manifest: {error}"))?;
+            fs::create_dir_all(dir)
+                .map_err(|error| format!("create {}: {error}", dir.display()))?;
+            fs::write(&target, text)
+                .map_err(|error| format!("write {}: {error}", target.display()))?;
+        }
+        None => {
+            if target.is_file() {
+                fs::remove_file(&target)
+                    .map_err(|error| format!("delete {}: {error}", target.display()))?;
+            }
+        }
+    }
+    append_history(dir, "restore", &record.file, current)?;
+    Ok(record.file.clone())
+}
+
+#[tauri::command]
+pub fn extensions_restore<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    at: u64,
+) -> Result<String, String> {
+    let dir = extensions_dir(&app)?;
+    let file = restore_history(&dir, at)?;
+    crate::diagnostics::log("info", &format!("restored extension manifest {file}"));
+    Ok(file)
 }
 
 #[tauri::command]
@@ -344,12 +411,35 @@ mod tests {
     #[test]
     fn records_and_reads_history() {
         let dir = temp_dir("history");
-        append_history(&dir, "import", "a.json").expect("first");
-        append_history(&dir, "delete", "b.json").expect("second");
+        append_history(&dir, "import", "a.json", None).expect("first");
+        append_history(&dir, "delete", "b.json", None).expect("second");
         let history = read_history(&dir);
         assert_eq!(history.len(), 2);
         assert_eq!(history[0].action, "delete");
         assert_eq!(history[1].file, "a.json");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn restores_previous_manifest_content() {
+        let dir = temp_dir("restore");
+        let source = dir.join("source.json");
+        fs::write(&source, r#"{"id":"v1"}"#).expect("v1");
+        let file = import_manifest(&source, &dir, None).expect("import");
+        append_history(&dir, "import", &file, None).expect("history");
+
+        fs::write(&source, r#"{"id":"v2"}"#).expect("v2");
+        let previous = read_manifest_value(&dir.join(&file));
+        import_manifest(&source, &dir, Some(&file)).expect("replace");
+        append_history(&dir, "replace", &file, previous).expect("history");
+
+        let replace = read_history(&dir)
+            .into_iter()
+            .find(|entry| entry.action == "replace")
+            .expect("replace entry");
+        restore_history(&dir, replace.at).expect("restore");
+        let value = read_manifest_value(&dir.join(&file)).expect("value");
+        assert_eq!(value["id"], "v1");
         fs::remove_dir_all(&dir).ok();
     }
 

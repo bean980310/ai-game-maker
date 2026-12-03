@@ -5,6 +5,8 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   exportSearchResults,
+  loadCustomTemplate,
+  saveCustomTemplate,
   toClipboardText,
   toPlainText,
   type ClipboardTemplate,
@@ -148,6 +150,7 @@ export function ProjectSearch({
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [copyFormat, setCopyFormat] = useState<"markdown" | "json" | "text">("markdown");
   const [copyTemplate, setCopyTemplate] = useState<ClipboardTemplate>("default");
+  const [customTemplate, setCustomTemplate] = useState(loadCustomTemplate);
   const [exportState, setExportState] = useState<
     | { state: "idle" }
     | { state: "working" }
@@ -198,7 +201,7 @@ export function ProjectSearch({
             )
           : copyFormat === "text"
             ? toPlainText(items, meta)
-            : toClipboardText(items, meta, copyTemplate);
+            : toClipboardText(items, meta, copyTemplate, customTemplate);
       await writeText(content);
       setCopyState("copied");
       setTimeout(() => setCopyState("idle"), 1500);
@@ -330,6 +333,7 @@ export function ProjectSearch({
                 <option value="default">기본</option>
                 <option value="compact">간단</option>
                 <option value="report">리포트</option>
+                <option value="custom">사용자 정의</option>
               </select>
               <button
                 type="button"
@@ -354,6 +358,21 @@ export function ProjectSearch({
             </div>
           )}
         </div>
+        {copyFormat === "markdown" && copyTemplate === "custom" && (
+          <div className="search-template-editor">
+            <textarea
+              className="text-input"
+              aria-label="사용자 템플릿"
+              value={customTemplate}
+              placeholder={"# {{query}}\n결과 {{count}}개\n\n{{list}}"}
+              onChange={(event) => setCustomTemplate(event.target.value)}
+              onBlur={(event) => saveCustomTemplate(event.target.value)}
+            />
+            <p className="search-hint">
+              {"{{query}} {{scope}} {{count}} {{list}} {{table}} {{date}}"}
+            </p>
+          </div>
+        )}
         {exportState.state === "saved" && (
           <p className="card-note">저장됨: {exportState.path}</p>
         )}

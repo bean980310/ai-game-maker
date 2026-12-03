@@ -34,13 +34,54 @@ export function toMarkdown(
   return lines.join("\n");
 }
 
-export type ClipboardTemplate = "default" | "compact" | "report";
+export type ClipboardTemplate = "default" | "compact" | "report" | "custom";
+
+const CUSTOM_TEMPLATE_KEY = "aigm.search.template.v1";
+
+export function loadCustomTemplate(): string {
+  if (typeof localStorage === "undefined") return "";
+  try {
+    return localStorage.getItem(CUSTOM_TEMPLATE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveCustomTemplate(body: string): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(CUSTOM_TEMPLATE_KEY, body);
+  } catch {
+    // Ignore quota/private mode.
+  }
+}
+
+export function renderSearchTemplate(
+  body: string,
+  items: readonly ProjectSearchResult[],
+  meta: SearchExportMeta,
+): string {
+  const list = items
+    .map((item) => `- [${item.group}] ${item.label} — ${item.detail}`)
+    .join("\n");
+  return body
+    .replaceAll("{{query}}", meta.query || "(없음)")
+    .replaceAll("{{scope}}", meta.scope)
+    .replaceAll("{{count}}", String(items.length))
+    .replaceAll("{{list}}", list)
+    .replaceAll("{{table}}", toMarkdown(items, meta))
+    .replaceAll("{{date}}", new Date().toISOString());
+}
 
 export function toClipboardText(
   items: readonly ProjectSearchResult[],
   meta: SearchExportMeta,
   template: ClipboardTemplate,
+  customBody = "",
 ): string {
+  if (template === "custom") {
+    return renderSearchTemplate(customBody, items, meta);
+  }
   if (template === "compact") {
     return [
       `검색: ${meta.query || "(없음)"} (${items.length})`,

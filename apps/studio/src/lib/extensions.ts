@@ -66,6 +66,8 @@ export interface ExtensionHistoryEntry {
   at: number;
   action: string;
   file: string;
+  previous?: unknown;
+  restorable?: boolean;
 }
 
 export function getExtensionHistory(): Promise<ExtensionHistoryEntry[]> {
@@ -99,4 +101,8 @@ export async function exportExtensionHistory(
       ].join("\n")
     : JSON.stringify(entries, null, 2);
   return invoke<string>("export_text_file", { destination, content });
+}
+
+export function restoreExtensionHistory(at: number): Promise<string> {
+  return invoke<string>("extensions_restore", { at });
 }

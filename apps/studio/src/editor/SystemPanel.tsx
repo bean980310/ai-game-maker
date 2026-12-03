@@ -32,6 +32,7 @@ import {
   getExtensionHistory,
   importExtensionManifest,
   openExtensionsDir,
+  restoreExtensionHistory,
   scanExternalManifests,
   type ExtensionHistoryEntry,
 } from "../lib/extensions";
@@ -696,6 +697,35 @@ export function SystemPanel({
                         minute: "2-digit",
                       })}
                     </span>
+                    {entry.restorable && (
+                      <div className="manifest-actions">
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => {
+                            void (async () => {
+                              if (
+                                !(await confirmAction(
+                                  `"${entry.file}"의 ${entry.action} 이전 상태로 복원할까요?`,
+                                ))
+                              ) {
+                                return;
+                              }
+                              const file = await restoreExtensionHistory(entry.at);
+                              await runExtensionScan();
+                              setHistory(await getExtensionHistory());
+                              setHistoryMessage(`복원됨: ${file}`);
+                            })().catch((error: unknown) => {
+                              setHistoryMessage(
+                                error instanceof Error ? error.message : String(error),
+                              );
+                            });
+                          }}
+                        >
+                          복원
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ))}
             </ul>
@@ -723,7 +753,7 @@ export function SystemPanel({
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 39 project" />
-            <DetailRow label="kit" value="vn 10 · tcg 29" />
+            <DetailRow label="kit" value="vn 10 · tcg 30" />
             <DetailRow label="kits" value="trpg 11 · rpg 20" />
           </div>
         </article>
