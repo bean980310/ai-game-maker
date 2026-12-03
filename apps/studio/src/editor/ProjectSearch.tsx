@@ -3,7 +3,7 @@ import type { Project } from "@aigm/schema";
 import { isTauri } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { exportSearchResults, toMarkdown } from "../lib/searchExport";
+import { exportSearchResults, toMarkdown, toPlainText } from "../lib/searchExport";
 import type { Selection } from "./useProjectEditor";
 
 type SearchScope = "all" | "entity" | "flow" | "dialogue" | "node" | "asset";
@@ -141,6 +141,7 @@ export function ProjectSearch({
   const [recent, setRecent] = useState<ProjectSearchResult[]>([]);
   const [active, setActive] = useState(0);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
+  const [copyFormat, setCopyFormat] = useState<"markdown" | "json" | "text">("markdown");
   const [exportState, setExportState] = useState<
     | { state: "idle" }
     | { state: "working" }
@@ -176,7 +177,23 @@ export function ProjectSearch({
 
   const copyResults = async () => {
     try {
-      await writeText(toMarkdown(items, { query, scope }));
+      const meta = { query, scope };
+      const content =
+        copyFormat === "json"
+          ? JSON.stringify(
+              {
+                query,
+                scope,
+                exportedAt: new Date().toISOString(),
+                results: items,
+              },
+              null,
+              2,
+            )
+          : copyFormat === "text"
+            ? toPlainText(items, meta)
+            : toMarkdown(items, meta);
+      await writeText(content);
       setCopyState("copied");
       setTimeout(() => setCopyState("idle"), 1500);
     } catch {
@@ -285,6 +302,18 @@ export function ProjectSearch({
           <p className="search-hint">↑↓ 이동 · Enter 열기 · Esc 닫기</p>
           {isTauri() && (
             <div className="campaign-add">
+              <select
+                className="select-input search-copy-format"
+                aria-label="복사 형식"
+                value={copyFormat}
+                onChange={(event) =>
+                  setCopyFormat(event.target.value as "markdown" | "json" | "text")
+                }
+              >
+                <option value="markdown">Markdown</option>
+                <option value="json">JSON</option>
+                <option value="text">Text</option>
+              </select>
               <button
                 type="button"
                 className="ghost-button"

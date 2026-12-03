@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 12 — 덱 공유 · 난이도 커브 · 클립보드 · 변경 이력**
+현재 단계: **Production Beta · Sprint 13 — 덱 묶음 · 난이도 제안 · 복사 형식 · 이력 필터**
 
 ## 구성
 
@@ -505,6 +505,16 @@ pnpm test:e2e
 - **확장 매니페스트 변경 이력**: 가져오기/교체/삭제 기록을
   `extensions/history.json`에 최대 50개 저장하고 시스템 탭에서 확인합니다.
 
+## Production Beta · Sprint 13 (자동화 & 정리)
+
+- **덱 프리셋 묶음**: `aigm-deck-presets` 형식으로 모든 프리셋을 한 파일에
+  내보내고, 단일/묶음 파일을 모두 가져올 수 있습니다. 유효 카드 5장 미만 덱은
+  가져오기에서 제외됩니다.
+- **적 난이도 자동 제안**: 적별 `제안` 버튼이 40판 그리디 시뮬레이션을 돌려
+  승률 80/50/20% 기준으로 `easy/normal/hard/boss`를 추천합니다.
+- **클립보드 복사 형식**: 검색 결과를 Markdown/JSON/Text 중 선택해 복사합니다.
+- **확장 이력 필터**: 가져오기/교체/삭제 이력을 action별로 필터링합니다.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -805,9 +815,17 @@ Production Beta Sprint 12:
 - [x] 외부 매니페스트 가져오기/교체/삭제 이력 (최대 50개)
 - [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 27 · kit-trpg 11 · kit-rpg 19 · extensions 6 · python 25 · rust 41 (+3 integration) · e2e 15
 
+Production Beta Sprint 13:
+
+- [x] 덱 프리셋 묶음 내보내기/가져오기 (단일·묶음 모두 지원)
+- [x] 적 난이도 자동 제안 (40판 시뮬레이션 기반)
+- [x] 클립보드 복사 형식 선택 (Markdown/JSON/Text)
+- [x] 확장 매니페스트 이력 필터
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 29 · kit-trpg 11 · kit-rpg 20 · extensions 6 · python 25 · rust 41 (+3 integration) · e2e 15
+
 ## 참고
 
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 13 — 덱 프리셋 일괄 내보내기, 적 난이도 자동 제안, 클립보드 복사 형식 선택, 확장 이력 필터.
+- 다음: Sprint 14 — 덱 묶음 병합 미리보기, 적 난이도 일괄 제안, 검색 결과 클립보드 템플릿, 확장 이력 내보내기.

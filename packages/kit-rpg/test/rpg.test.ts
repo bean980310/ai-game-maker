@@ -14,6 +14,7 @@ import {
   selectRpgView,
   simulateEnemySet,
   simulateRpgBattles,
+  suggestDifficulty,
   snapshotRpgView,
   type RpgRuntime,
 } from "../src";
@@ -329,5 +330,39 @@ describe("enemy difficulty curve helpers", () => {
       xp: 100,
     });
     expect(boss).toBeGreaterThan(easy);
+  });
+});
+
+describe("difficulty suggestion", () => {
+  it("suggests easy for a trivial enemy and boss for an overwhelming one", () => {
+    const easy = suggestDifficulty(
+      {
+        id: "easy",
+        name: "슬라임",
+        hp: 1,
+        maxHp: 1,
+        attack: 0,
+        defense: 0,
+        xp: 1,
+      },
+      { games: 10, seed: 1 },
+    );
+    expect(easy.tier).toBe("easy");
+    expect(easy.winRate).toBe(100);
+
+    const boss = suggestDifficulty(
+      {
+        id: "boss",
+        name: "용",
+        hp: 9999,
+        maxHp: 9999,
+        attack: 999,
+        defense: 999,
+        xp: 999,
+      },
+      { games: 10, seed: 1 },
+    );
+    expect(boss.tier).toBe("boss");
+    expect(boss.winRate).toBe(0);
   });
 });

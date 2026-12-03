@@ -4251,3 +4251,11 @@ body {
   color: var(--text-faint);
   white-space: nowrap;
 }
+
+.search-copy-format {
+  width: 104px;
+}
+
+.history-filter {
+  width: 120px;
+}

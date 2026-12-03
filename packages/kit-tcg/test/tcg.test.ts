@@ -6,7 +6,9 @@ import {
   analyzeDeck,
   assessCard,
   compareDecks,
+  createDeckPresetBundle,
   createDeckPresetDocument,
+  parseDeckPresetBundle,
   parseDeckPresetDocument,
   readDeckPreset,
   assessCards,
@@ -469,6 +471,28 @@ describe("deck preset documents", () => {
         version: 1,
         name: "덱",
         cards: [],
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("deck preset bundles", () => {
+  it("round-trips multiple presets", () => {
+    const bundle = createDeckPresetBundle([
+      { name: "공격", cards: ["scout", "striker"] },
+      { name: "수비", cards: ["guard", "titan"] },
+    ]);
+    expect(bundle.presets).toHaveLength(2);
+    expect(parseDeckPresetBundle(bundle)).toEqual(bundle);
+  });
+
+  it("rejects empty or foreign bundles", () => {
+    expect(parseDeckPresetBundle({ format: "other" })).toBeNull();
+    expect(
+      parseDeckPresetBundle({
+        format: "aigm-deck-presets",
+        version: 1,
+        presets: [],
       }),
     ).toBeNull();
   });

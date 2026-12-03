@@ -180,3 +180,60 @@ export function parseDeckPresetDocument(raw: unknown): DeckPresetDocument | null
     cards,
   };
 }
+
+export const DECK_BUNDLE_FORMAT = "aigm-deck-presets";
+export const DECK_BUNDLE_VERSION = 1;
+
+export interface DeckPresetBundle {
+  format: typeof DECK_BUNDLE_FORMAT;
+  version: number;
+  presets: { name: string; cards: string[] }[];
+}
+
+function normalizeCards(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const cards = value
+    .filter((card): card is string => typeof card === "string")
+    .map((card) => card.trim())
+    .filter(Boolean)
+    .slice(0, 60);
+  return cards.length > 0 ? cards : null;
+}
+
+export function createDeckPresetBundle(
+  presets: readonly { name: string; cards: readonly string[] }[],
+): DeckPresetBundle {
+  return {
+    format: DECK_BUNDLE_FORMAT,
+    version: DECK_BUNDLE_VERSION,
+    presets: presets
+      .map((preset) => ({
+        name: preset.name.trim().slice(0, 80) || "덱 프리셋",
+        cards: preset.cards
+          .filter((card) => typeof card === "string" && card.trim())
+          .slice(0, 60),
+      }))
+      .filter((preset) => preset.cards.length > 0)
+      .slice(0, 50),
+  };
+}
+
+export function parseDeckPresetBundle(raw: unknown): DeckPresetBundle | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const data = raw as Record<string, unknown>;
+  if (data["format"] !== DECK_BUNDLE_FORMAT) return null;
+  if (data["version"] !== DECK_BUNDLE_VERSION) return null;
+  if (!Array.isArray(data["presets"])) return null;
+  const presets: { name: string; cards: string[] }[] = [];
+  for (const entry of data["presets"]) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const item = entry as Record<string, unknown>;
+    if (typeof item["name"] !== "string" || !item["name"].trim()) continue;
+    const cards = normalizeCards(item["cards"]);
+    if (!cards) continue;
+    presets.push({ name: item["name"].trim().slice(0, 80), cards });
+    if (presets.length >= 50) break;
+  }
+  if (presets.length === 0) return null;
+  return { format: DECK_BUNDLE_FORMAT, version: DECK_BUNDLE_VERSION, presets };
+}

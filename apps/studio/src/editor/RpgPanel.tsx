@@ -10,6 +10,7 @@ import {
   selectRpgView,
   simulateEnemySet,
   simulateRpgBattles,
+  suggestDifficulty,
   snapshotRpgView,
   type RpgDifficulty,
   type RpgEnemy,
@@ -48,6 +49,7 @@ export function RpgPanel({
   const [simBusy, setSimBusy] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchReport, setBatchReport] = useState<RpgEnemyBatchResult[] | null>(null);
+  const [enemyMessage, setEnemyMessage] = useState<string | null>(null);
   const [simReport, setSimReport] = useState<RpgSimulationResult | null>(null);
 
   const publish = useCallback(() => {
@@ -117,6 +119,15 @@ export function RpgPanel({
         setSimBusy(false);
       }
     }, 20);
+  };
+
+  const suggestTier = (
+    entity: (typeof project.entities)[number],
+    enemy: RpgEnemyDefinition,
+  ) => {
+    const suggestion = suggestDifficulty(enemy, { games: 40, seed: 20260101 });
+    updateEnemy(entity, { tier: suggestion.tier });
+    setEnemyMessage(`${enemy.name}: ${suggestion.tier} 추천 (승률 ${suggestion.winRate}%)`);
   };
 
   const runEnemyBatch = () => {
@@ -348,6 +359,7 @@ export function RpgPanel({
               </button>
             </div>
           </div>
+          {enemyMessage && <p className="card-note">{enemyMessage}</p>}
           {enemies.length === 0 ? (
             <p className="card-note">
               커스텀 적을 만들어 전투와 밸런스 시뮬레이션에 사용할 수 있습니다.
@@ -449,6 +461,13 @@ export function RpgPanel({
                     <option value="boss">boss</option>
                   </select>
                   <span className={`tag tier-${enemy.tier}`}>{enemy.tier}</span>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => suggestTier(entity, enemy)}
+                  >
+                    제안
+                  </button>
                   <div className="session-actions">
                     <button
                       type="button"

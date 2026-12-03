@@ -16,7 +16,7 @@ import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardArt } from "../components/CardArt";
 import { confirmAction } from "../lib/dialogs";
-import { exportDeckPreset, importDeckPreset } from "../lib/deckSharing";
+import { exportDeckBundle, exportDeckPreset, importDeckPresets } from "../lib/deckSharing";
 import { TcgCardEditor } from "./TcgCardEditor";
 
 type Target = "hero" | { instanceId: string };
@@ -105,30 +105,46 @@ export function TcgPanel({
 
   const importPreset = async () => {
     try {
-      const document = await importDeckPreset();
-      if (!document) return;
-      const valid = document.cards.filter((id) => definitionsRef.current[id] !== undefined);
-      if (valid.length < 5) {
-        setPresetError("가져온 프리셋에 유효한 카드가 5장 미만입니다.");
+      const documents = await importDeckPresets();
+      if (documents.length === 0) return;
+      const prepared = documents
+        .map((document) => ({
+          name: document.name,
+          cards: document.cards.filter((id) => definitionsRef.current[id] !== undefined),
+        }))
+        .filter((document) => document.cards.length >= 5);
+      if (prepared.length === 0) {
+        setPresetError("가져온 프리셋에 유효한 카드가 5장 이상인 덱이 없습니다.");
         return;
       }
       onUpdate((draft) => {
-        let index = 1;
-        while (draft.entities.some((entity) => entity.id === `deck-${index}`)) {
-          index += 1;
+        for (const document of prepared) {
+          let index = 1;
+          while (draft.entities.some((entity) => entity.id === `deck-${index}`)) {
+            index += 1;
+          }
+          draft.entities.push({
+            id: `deck-${index}`,
+            kind: "tcg.deck",
+            name: document.name,
+            tags: ["imported"],
+            components: {
+              [TCG_DECK_COMPONENT]: { cards: document.cards },
+            },
+          });
         }
-        draft.entities.push({
-          id: `deck-${index}`,
-          kind: "tcg.deck",
-          name: document.name,
-          tags: ["imported"],
-          components: {
-            [TCG_DECK_COMPONENT]: { cards: valid },
-          },
-        });
       }, "tcg:deck:import");
       setPresetError(null);
-      setPresetMessage(`"${document.name}" 프리셋을 가져왔습니다.`);
+      setPresetMessage(`${prepared.length}개 프리셋을 가져왔습니다.`);
+    } catch (error) {
+      setPresetError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const exportAllPresets = async () => {
+    try {
+      const path = await exportDeckBundle(presets.map((entry) => entry.preset));
+      if (path) setPresetMessage(`저장됨: ${path}`);
     } catch (error) {
       setPresetError(error instanceof Error ? error.message : String(error));
     }
@@ -647,6 +663,14 @@ export function TcgPanel({
                   onClick={() => void importPreset()}
                 >
                   가져오기
+                </button>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  disabled={presets.length === 0}
+                  onClick={() => void exportAllPresets()}
+                >
+                  전체 내보내기
                 </button>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import type { RpgDifficulty } from "./enemy";
 import { createRpgRuntime, createRpgState, getRpgState } from "./runtime";
 import type { RpgEnemy, RpgPlayer, RpgSessionSnapshot } from "./types";
 
@@ -133,4 +134,31 @@ export function simulateEnemySet(
       enemy,
     }),
   }));
+}
+
+export interface DifficultySuggestion {
+  tier: RpgDifficulty;
+  winRate: number;
+  games: number;
+}
+
+/** Suggests a tier from a short greedy simulation against the player. */
+export function suggestDifficulty(
+  enemy: RpgEnemy,
+  options: { games?: number; seed?: number } = {},
+): DifficultySuggestion {
+  const games = Math.max(10, Math.min(200, Math.round(options.games ?? 40)));
+  const result = simulateRpgBattles({
+    games,
+    seed: options.seed ?? 1,
+    enemy,
+  });
+  const winRate = result.wins / result.games;
+  const tier: RpgDifficulty =
+    winRate >= 0.8 ? "easy" : winRate >= 0.5 ? "normal" : winRate >= 0.2 ? "hard" : "boss";
+  return {
+    tier,
+    winRate: Number((winRate * 100).toFixed(1)),
+    games: result.games,
+  };
 }

@@ -34,6 +34,19 @@ export function toMarkdown(
   return lines.join("\n");
 }
 
+export function toPlainText(
+  items: readonly ProjectSearchResult[],
+  meta: SearchExportMeta,
+): string {
+  return [
+    `AI Game Maker 검색 결과`,
+    `검색어: ${meta.query || "(없음)"} / 범위: ${meta.scope} / 결과: ${items.length}`,
+    "",
+    ...items.map((item) => `[${item.group}] ${item.label} — ${item.detail}`),
+    "",
+  ].join("\n");
+}
+
 export async function exportSearchResults(
   items: readonly ProjectSearchResult[],
   meta: SearchExportMeta,

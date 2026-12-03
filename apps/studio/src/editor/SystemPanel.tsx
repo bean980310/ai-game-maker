@@ -317,6 +317,9 @@ export function SystemPanel({
   >({ state: "idle" });
   const [external, setExternal] = useState<ValidatedExternalManifest[] | null>(null);
   const [history, setHistory] = useState<ExtensionHistoryEntry[] | null>(null);
+  const [historyFilter, setHistoryFilter] = useState<"all" | "import" | "replace" | "delete">(
+    "all",
+  );
 
   const runExtensionScan = useCallback(async () => {
     setScanState({ state: "working" });
@@ -636,24 +639,46 @@ export function SystemPanel({
             </ul>
           )}
           {history && (
+            <div className="campaign-add">
+              <select
+                className="select-input history-filter"
+                aria-label="이력 필터"
+                value={historyFilter}
+                onChange={(event) =>
+                  setHistoryFilter(
+                    event.target.value as "all" | "import" | "replace" | "delete",
+                  )
+                }
+              >
+                <option value="all">전체</option>
+                <option value="import">가져오기</option>
+                <option value="replace">교체</option>
+                <option value="delete">삭제</option>
+              </select>
+            </div>
+          )}
+          {history && (
             <ul className="manifest-list">
               {history.length === 0 && (
                 <li className="card-note">아직 매니페스트 변경 이력이 없습니다.</li>
               )}
-              {history.slice(0, 10).map((entry) => (
-                <li key={`${entry.at}:${entry.file}:${entry.action}`}>
-                  <strong>{entry.action}</strong>
-                  <span>
-                    {entry.file} ·{" "}
-                    {new Date(entry.at).toLocaleString("ko-KR", {
-                      month: "short",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                </li>
-              ))}
+              {history
+                .filter((entry) => historyFilter === "all" || entry.action === historyFilter)
+                .slice(0, 10)
+                .map((entry) => (
+                  <li key={`${entry.at}:${entry.file}:${entry.action}`}>
+                    <strong>{entry.action}</strong>
+                    <span>
+                      {entry.file} ·{" "}
+                      {new Date(entry.at).toLocaleString("ko-KR", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </li>
+                ))}
             </ul>
           )}
           <p className="card-note">
@@ -679,8 +704,8 @@ export function SystemPanel({
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 39 project" />
-            <DetailRow label="kit" value="vn 10 · tcg 27" />
-            <DetailRow label="kits" value="trpg 11 · rpg 19" />
+            <DetailRow label="kit" value="vn 10 · tcg 29" />
+            <DetailRow label="kits" value="trpg 11 · rpg 20" />
           </div>
         </article>
       </section>
