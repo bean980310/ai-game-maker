@@ -602,6 +602,11 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
 - 익스포트 플레이어: 자동(A)/기록(B) 버튼과 단축키, 백로그 패널
 - 백로그는 VN 상태에 최대 256개 저장되고 뷰에 노출됩니다.
 
+### CSP / PixiJS
+- PixiJS v8은 기본적으로 eval 기반 동기화를 사용하지만, `pixi.js/unsafe-eval`의
+  eval-free 폴리필을 import해 **`script-src 'self'` 프로덕션 CSP에서도** 프리뷰가
+  동작합니다. Playwright의 production CSP 테스트로 검증합니다.
+
 ### 한계
 - 타자기 효과/텍스트 속도 조절, 플레이 중 세이브/로드, 보이스 자동 진행은 아직 없습니다.
 
@@ -952,7 +957,7 @@ Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
 - [x] VN 노드 팔레트·검사, 자동 모드·백로그(스튜디오/플레이어)
-- [x] 테스트: engine 13 · schema 7 · project 40 · kit-vn 13 · kit-tcg 35 · kit-trpg 11 · kit-rpg 22 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 16
+- [x] 테스트: engine 13 · schema 7 · project 40 · kit-vn 13 · kit-tcg 35 · kit-trpg 11 · kit-rpg 22 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 17
 
 ## 참고
 

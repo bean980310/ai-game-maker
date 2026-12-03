@@ -1,4 +1,7 @@
 import type { VnView } from "@aigm/kit-vn";
+// Pixi v8 uses eval-based shader/uniform sync by default. This entry point
+// installs the eval-free polyfills and must be imported before using Pixi.
+import "pixi.js/unsafe-eval";
 import { Application, Assets, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 
 const LOGICAL_WIDTH = 1280;

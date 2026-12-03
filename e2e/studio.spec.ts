@@ -292,3 +292,18 @@ test.describe("VN story tools", () => {
     await expect(page.getByRole("button", { name: /검사/ })).not.toContainText("0/0");
   });
 });
+
+test.describe("production CSP", () => {
+  test.use({ baseURL: "http://127.0.0.1:4174" });
+
+  test("renders the VN preview without unsafe-eval", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "프리뷰", exact: true }).click();
+    await expect(page.locator(".vn-canvas")).toBeVisible({ timeout: 15000 });
+    expect(errors.filter((message) => message.includes("unsafe-eval"))).toEqual([]);
+  });
+});
