@@ -3,6 +3,8 @@ import {
   RPG_SESSION_COMPONENT,
   createRpgRuntime,
   createRpgState,
+  enemyPower,
+  enemyTierRank,
   readRpgEnemyDefinition,
   readRpgSession,
   selectRpgView,
@@ -88,6 +90,15 @@ export function RpgPanel({
         enemy: RpgEnemyDefinition;
       } => entry.enemy !== null,
     );
+
+  const curve = batchReport
+    ? [...batchReport].sort(
+        (left, right) =>
+          enemyTierRank(left.enemy.tier) - enemyTierRank(right.enemy.tier) ||
+          enemyPower(left.enemy) - enemyPower(right.enemy),
+      )
+    : [];
+  const maxPower = Math.max(1, ...curve.map((entry) => enemyPower(entry.enemy)));
 
   const selectedSimEnemy = enemies.find((entry) => entry.entity.id === simEnemyId)?.enemy;
 
@@ -487,6 +498,28 @@ export function RpgPanel({
                   ))}
               </tbody>
             </table>
+          )}
+          {curve.length > 0 && (
+            <div className="difficulty-curve">
+              <h5>난이도 커브</h5>
+              {curve.map(({ enemy, result }) => {
+                const power = enemyPower(enemy);
+                return (
+                  <div key={enemy.id} className="curve-row">
+                    <span className="curve-name">{enemy.name}</span>
+                    <div className="curve-track">
+                      <div
+                        className={`curve-fill tier-${enemy.tier ?? "normal"}`}
+                        style={{ width: `${(power / maxPower) * 100}%` }}
+                      />
+                    </div>
+                    <span className="curve-meta">
+                      power {power} · 승률 {((result.wins / result.games) * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </section>
       )}

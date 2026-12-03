@@ -28,9 +28,11 @@ import { validateExternalManifests, type ValidatedExternalManifest } from "../li
 import { confirmAction } from "../lib/dialogs";
 import {
   deleteExternalManifest,
+  getExtensionHistory,
   importExtensionManifest,
   openExtensionsDir,
   scanExternalManifests,
+  type ExtensionHistoryEntry,
 } from "../lib/extensions";
 import { PreferencesCard } from "./PreferencesCard";
 import { GenerationSettingsPanel } from "./GenerationSettingsPanel";
@@ -314,6 +316,7 @@ export function SystemPanel({
     { state: "idle" } | { state: "working" } | { state: "error"; message: string }
   >({ state: "idle" });
   const [external, setExternal] = useState<ValidatedExternalManifest[] | null>(null);
+  const [history, setHistory] = useState<ExtensionHistoryEntry[] | null>(null);
 
   const runExtensionScan = useCallback(async () => {
     setScanState({ state: "working" });
@@ -548,6 +551,18 @@ export function SystemPanel({
             <button
               type="button"
               className="ghost-button"
+              disabled={!isTauri()}
+              onClick={() => {
+                void getExtensionHistory()
+                  .then(setHistory)
+                  .catch(() => setHistory([]));
+              }}
+            >
+              변경 이력
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
               disabled={!isTauri() || scanState.state === "working"}
               onClick={() => {
                 void importExtensionManifest()
@@ -620,6 +635,27 @@ export function SystemPanel({
               ))}
             </ul>
           )}
+          {history && (
+            <ul className="manifest-list">
+              {history.length === 0 && (
+                <li className="card-note">아직 매니페스트 변경 이력이 없습니다.</li>
+              )}
+              {history.slice(0, 10).map((entry) => (
+                <li key={`${entry.at}:${entry.file}:${entry.action}`}>
+                  <strong>{entry.action}</strong>
+                  <span>
+                    {entry.file} ·{" "}
+                    {new Date(entry.at).toLocaleString("ko-KR", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="card-note">
             코드 레벨 확장 API입니다. 외부 매니페스트는 읽고 검증만 하며 코드를 실행하지
             않습니다. 새 킷은 워크스페이스 패키지로 등록합니다.
@@ -643,8 +679,8 @@ export function SystemPanel({
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 39 project" />
-            <DetailRow label="kit" value="vn 10 · tcg 25" />
-            <DetailRow label="kits" value="trpg 11 · rpg 17" />
+            <DetailRow label="kit" value="vn 10 · tcg 27" />
+            <DetailRow label="kits" value="trpg 11 · rpg 19" />
           </div>
         </article>
       </section>

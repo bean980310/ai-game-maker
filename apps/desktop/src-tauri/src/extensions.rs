@@ -1,11 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::Manager;
 
 const MAX_FILES: usize = 100;
+const HISTORY_FILE: &str = "history.json";
+const MAX_HISTORY: usize = 50;
 const MAX_FILE_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, Serialize)]
@@ -20,6 +22,14 @@ pub struct ManifestFile {
 pub struct ManifestError {
     pub file: String,
     pub error: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryRecord {
+    pub at: u64,
+    pub action: String,
+    pub file: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -39,13 +49,43 @@ pub(crate) fn extensions_dir<R: tauri::Runtime>(
         .join("extensions"))
 }
 
+fn history_path(dir: &Path) -> PathBuf {
+    dir.join(HISTORY_FILE)
+}
+
+fn read_history(dir: &Path) -> Vec<HistoryRecord> {
+    let Ok(text) = fs::read_to_string(history_path(dir)) else {
+        return Vec::new();
+    };
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+fn append_history(dir: &Path, action: &str, file: &str) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+    let mut records = read_history(dir);
+    records.insert(
+        0,
+        HistoryRecord {
+            at: crate::project_files::unix_millis(),
+            action: action.to_string(),
+            file: file.to_string(),
+        },
+    );
+    records.truncate(MAX_HISTORY);
+    let text = serde_json::to_string_pretty(&records)
+        .map_err(|error| format!("serialize history: {error}"))?;
+    fs::write(history_path(dir), text).map_err(|error| format!("write history: {error}"))
+}
+
 fn scan_dir(dir: &Path) -> Result<ManifestScan, String> {
     fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
     let mut entries: Vec<PathBuf> = fs::read_dir(dir)
         .map_err(|error| format!("read {}: {error}", dir.display()))?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| {
-            path.is_file() && path.extension().and_then(|value| value.to_str()) == Some("json")
+            path.is_file()
+                && path.extension().and_then(|value| value.to_str()) == Some("json")
+                && path.file_name().and_then(|value| value.to_str()) != Some(HISTORY_FILE)
         })
         .collect();
     entries.sort();
@@ -171,7 +211,13 @@ pub fn extensions_import<R: tauri::Runtime>(
     overwrite: Option<String>,
 ) -> Result<String, String> {
     let dir = extensions_dir(&app)?;
+    let action = if overwrite.is_some() {
+        "replace"
+    } else {
+        "import"
+    };
     let file = import_manifest(Path::new(&source), &dir, overwrite.as_deref())?;
+    append_history(&dir, action, &file)?;
     crate::diagnostics::log("info", &format!("imported extension manifest {file}"));
     Ok(file)
 }
@@ -199,8 +245,17 @@ pub fn extensions_delete<R: tauri::Runtime>(
 ) -> Result<(), String> {
     let dir = extensions_dir(&app)?;
     delete_manifest(&dir, &file)?;
+    append_history(&dir, "delete", &file)?;
     crate::diagnostics::log("info", &format!("deleted extension manifest {file}"));
     Ok(())
+}
+
+#[tauri::command]
+pub fn extensions_history<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<HistoryRecord>, String> {
+    let dir = extensions_dir(&app)?;
+    Ok(read_history(&dir))
 }
 
 #[tauri::command]
@@ -283,6 +338,18 @@ mod tests {
         let source = dir.join("bad.json");
         fs::write(&source, "{ nope").expect("source");
         assert!(import_manifest(&source, &dir.join("extensions"), None).is_err());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn records_and_reads_history() {
+        let dir = temp_dir("history");
+        append_history(&dir, "import", "a.json").expect("first");
+        append_history(&dir, "delete", "b.json").expect("second");
+        let history = read_history(&dir);
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[0].action, "delete");
+        assert_eq!(history[1].file, "a.json");
         fs::remove_dir_all(&dir).ok();
     }
 

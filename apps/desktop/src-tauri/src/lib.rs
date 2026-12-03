@@ -50,6 +50,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
@@ -96,6 +97,8 @@ pub fn run() {
             projects::project_copy_assets,
             export::export_project,
             export::export_search_results,
+            export::export_text_file,
+            export::read_text_file,
             export::open_export,
             diagnostics::diagnostics_info,
             diagnostics::diagnostics_log,
@@ -104,6 +107,7 @@ pub fn run() {
             extensions::extensions_open_dir,
             extensions::extensions_import,
             extensions::extensions_delete,
+            extensions::extensions_history,
             updates::update_check,
             updates::update_install
         ])

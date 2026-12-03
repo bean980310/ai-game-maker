@@ -16,6 +16,7 @@ import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardArt } from "../components/CardArt";
 import { confirmAction } from "../lib/dialogs";
+import { exportDeckPreset, importDeckPreset } from "../lib/deckSharing";
 import { TcgCardEditor } from "./TcgCardEditor";
 
 type Target = "hero" | { instanceId: string };
@@ -49,6 +50,7 @@ export function TcgPanel({
   const [presetError, setPresetError] = useState<string | null>(null);
   const [compareLeft, setCompareLeft] = useState("current");
   const [compareRight, setCompareRight] = useState("current");
+  const [presetMessage, setPresetMessage] = useState<string | null>(null);
 
   const deck = project.settings.kits.tcg.playerDeck;
   const deckRef = useRef(deck);
@@ -99,6 +101,46 @@ export function TcgPanel({
     }, "tcg:deck:save");
     setPresetName("");
     setPresetError(null);
+  };
+
+  const importPreset = async () => {
+    try {
+      const document = await importDeckPreset();
+      if (!document) return;
+      const valid = document.cards.filter((id) => definitionsRef.current[id] !== undefined);
+      if (valid.length < 5) {
+        setPresetError("가져온 프리셋에 유효한 카드가 5장 미만입니다.");
+        return;
+      }
+      onUpdate((draft) => {
+        let index = 1;
+        while (draft.entities.some((entity) => entity.id === `deck-${index}`)) {
+          index += 1;
+        }
+        draft.entities.push({
+          id: `deck-${index}`,
+          kind: "tcg.deck",
+          name: document.name,
+          tags: ["imported"],
+          components: {
+            [TCG_DECK_COMPONENT]: { cards: valid },
+          },
+        });
+      }, "tcg:deck:import");
+      setPresetError(null);
+      setPresetMessage(`"${document.name}" 프리셋을 가져왔습니다.`);
+    } catch (error) {
+      setPresetError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const sharePreset = async (preset: TcgDeckPreset) => {
+    try {
+      const path = await exportDeckPreset(preset.name, preset.cards);
+      if (path) setPresetMessage(`저장됨: ${path}`);
+    } catch (error) {
+      setPresetError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const applyPreset = (preset: TcgDeckPreset) => {
@@ -599,9 +641,17 @@ export function TcgPanel({
                 <button type="button" className="toolbar-button" onClick={savePreset}>
                   프리셋 저장
                 </button>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  onClick={() => void importPreset()}
+                >
+                  가져오기
+                </button>
               </div>
             </div>
             {presetError && <p className="generation-error">{presetError}</p>}
+            {presetMessage && <p className="card-note">{presetMessage}</p>}
             {presets.length === 0 ? (
               <p className="card-note">
                 현재 덱을 이름으로 저장해 두면 다른 덱 구성과 비교할 수 있습니다.
@@ -621,6 +671,13 @@ export function TcgPanel({
                         onClick={() => applyPreset(preset)}
                       >
                         적용
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => void sharePreset(preset)}
+                      >
+                        공유
                       </button>
                       <button
                         type="button"

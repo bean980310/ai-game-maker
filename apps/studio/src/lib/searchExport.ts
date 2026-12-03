@@ -11,7 +11,10 @@ function escapeCell(value: string): string {
   return value.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
 }
 
-function toMarkdown(items: readonly ProjectSearchResult[], meta: SearchExportMeta): string {
+export function toMarkdown(
+  items: readonly ProjectSearchResult[],
+  meta: SearchExportMeta,
+): string {
   const lines = [
     "# AI Game Maker 검색 결과",
     "",

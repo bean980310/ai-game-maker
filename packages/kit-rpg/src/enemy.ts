@@ -73,3 +73,17 @@ export function readRpgEnemyDefinition(source: RpgEnemySource): RpgEnemyDefiniti
     group: shortText(data["group"], 40),
   };
 }
+
+export const RPG_TIER_ORDER: readonly RpgDifficulty[] = ["easy", "normal", "hard", "boss"];
+
+export function enemyTierRank(tier: RpgDifficulty | string | undefined): number {
+  const index = RPG_TIER_ORDER.indexOf(tier as RpgDifficulty);
+  return index >= 0 ? index : 1;
+}
+
+/** Rough power score for ordering enemies on the difficulty curve. */
+export function enemyPower(enemy: RpgEnemy): number {
+  const offense = Math.max(1, enemy.attack) + 1;
+  const bulk = Math.max(1, enemy.maxHp) + Math.max(0, enemy.defense) * 4;
+  return Math.round((offense * bulk) / 10);
+}

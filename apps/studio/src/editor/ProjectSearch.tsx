@@ -1,8 +1,9 @@
 import { searchProject, type ProjectSearchResult } from "@aigm/project";
 import type { Project } from "@aigm/schema";
 import { isTauri } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { exportSearchResults } from "../lib/searchExport";
+import { exportSearchResults, toMarkdown } from "../lib/searchExport";
 import type { Selection } from "./useProjectEditor";
 
 type SearchScope = "all" | "entity" | "flow" | "dialogue" | "node" | "asset";
@@ -139,6 +140,7 @@ export function ProjectSearch({
   const [sort, setSort] = useState<SearchSort>("relevance");
   const [recent, setRecent] = useState<ProjectSearchResult[]>([]);
   const [active, setActive] = useState(0);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [exportState, setExportState] = useState<
     | { state: "idle" }
     | { state: "working" }
@@ -171,6 +173,16 @@ export function ProjectSearch({
   }, [query]);
 
   if (!open) return null;
+
+  const copyResults = async () => {
+    try {
+      await writeText(toMarkdown(items, { query, scope }));
+      setCopyState("copied");
+      setTimeout(() => setCopyState("idle"), 1500);
+    } catch {
+      setCopyState("error");
+    }
+  };
 
   const exportResults = async () => {
     setExportState({ state: "working" });
@@ -272,14 +284,28 @@ export function ProjectSearch({
         <div className="search-footer">
           <p className="search-hint">↑↓ 이동 · Enter 열기 · Esc 닫기</p>
           {isTauri() && (
-            <button
-              type="button"
-              className="ghost-button"
-              disabled={items.length === 0 || exportState.state === "working"}
-              onClick={() => void exportResults()}
-            >
-              {exportState.state === "working" ? "내보내는 중…" : "결과 내보내기"}
-            </button>
+            <div className="campaign-add">
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={items.length === 0}
+                onClick={() => void copyResults()}
+              >
+                {copyState === "copied"
+                  ? "복사됨"
+                  : copyState === "error"
+                    ? "복사 실패"
+                    : "복사"}
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={items.length === 0 || exportState.state === "working"}
+                onClick={() => void exportResults()}
+              >
+                {exportState.state === "working" ? "내보내는 중…" : "결과 내보내기"}
+              </button>
+            </div>
           )}
         </div>
         {exportState.state === "saved" && (

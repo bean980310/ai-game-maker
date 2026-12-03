@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 11 — 프리셋 비교 · 일괄 시뮬레이션 · 검색 내보내기 · 매니페스트 관리**
+현재 단계: **Production Beta · Sprint 12 — 덱 공유 · 난이도 커브 · 클립보드 · 변경 이력**
 
 ## 구성
 
@@ -487,6 +487,18 @@ pnpm test:e2e
 - **확장 매니페스트 관리**: 등록된 외부 매니페스트를 `교체`하거나 `삭제`할 수 있습니다.
   가져오기와 마찬가지로 JSON 검증만 수행하며 코드는 실행하지 않습니다.
 
+## Production Beta · Sprint 12 (공유 & 이력)
+
+- **덱 프리셋 공유**: `.deck.json`(format `aigm-deck-preset`, version 1)으로 내보내고
+  가져옵니다. 가져온 프리셋은 유효 카드 5장 이상일 때 프로젝트 엔티티로 저장됩니다.
+- **적 난이도 커브**: 적 그룹 일괄 시뮬레이션 결과를 `easy→normal→hard→boss`와
+  파워 점수(공격/체력/방어 기반) 순으로 정렬한 막대로 표시합니다. 각 막대에
+  승률과 power 점수가 함께 나옵니다.
+- **검색 결과 클립보드 복사**: Markdown 표를 macOS 클립보드로 복사합니다.
+  Tauri `clipboard-manager` 플러그인을 사용합니다.
+- **확장 매니페스트 변경 이력**: 가져오기/교체/삭제 기록을
+  `extensions/history.json`에 최대 50개 저장하고 시스템 탭에서 확인합니다.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -760,9 +772,17 @@ Production Beta Sprint 11:
 - [x] 외부 확장 매니페스트 교체/삭제
 - [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 25 · kit-trpg 11 · kit-rpg 17 · extensions 6 · python 25 · rust 39 (+3 integration) · e2e 15
 
+Production Beta Sprint 12:
+
+- [x] 덱 프리셋 `.deck.json` 내보내기/가져오기 + 형식 검증
+- [x] RPG 적 난이도 커브 (tier/파워 정렬, 승률 막대)
+- [x] 검색 결과 Markdown 클립보드 복사 (clipboard-manager)
+- [x] 외부 매니페스트 가져오기/교체/삭제 이력 (최대 50개)
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 27 · kit-trpg 11 · kit-rpg 19 · extensions 6 · python 25 · rust 41 (+3 integration) · e2e 15
+
 ## 참고
 
 - 코드 서명 인증서가 없어 내부 베타는 ad-hoc 서명으로 배포됩니다. 노타리제이션은 인증서 확보 후 추가합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 12 — 카드 프리셋 공유, 적 그룹 난이도 커브, 검색 결과 클립보드 복사, 확장 매니페스트 변경 이력.
+- 다음: Sprint 13 — 덱 프리셋 일괄 내보내기, 적 난이도 자동 제안, 클립보드 복사 형식 선택, 확장 이력 필터.

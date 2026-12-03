@@ -6,6 +6,8 @@ import {
   analyzeDeck,
   assessCard,
   compareDecks,
+  createDeckPresetDocument,
+  parseDeckPresetDocument,
   readDeckPreset,
   assessCards,
   collectCardDefinitions,
@@ -440,5 +442,34 @@ describe("deck comparison", () => {
     expect(striker).toMatchObject({ left: 0, right: 2, delta: 2 });
     expect(comparison.left.cards).toBe(3);
     expect(comparison.right.cards).toBe(3);
+  });
+});
+
+describe("deck preset documents", () => {
+  it("round-trips presets", () => {
+    const document = createDeckPresetDocument("  공격 덱  ", ["scout", "scout", "guard"]);
+    expect(document.format).toBe("aigm-deck-preset");
+    expect(document.name).toBe("공격 덱");
+    expect(parseDeckPresetDocument(document)).toEqual(document);
+  });
+
+  it("rejects foreign or malformed documents", () => {
+    expect(parseDeckPresetDocument({ format: "other" })).toBeNull();
+    expect(
+      parseDeckPresetDocument({
+        format: "aigm-deck-preset",
+        version: 99,
+        name: "덱",
+        cards: ["scout"],
+      }),
+    ).toBeNull();
+    expect(
+      parseDeckPresetDocument({
+        format: "aigm-deck-preset",
+        version: 1,
+        name: "덱",
+        cards: [],
+      }),
+    ).toBeNull();
   });
 });

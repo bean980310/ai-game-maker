@@ -61,3 +61,13 @@ export async function importExtensionManifest(overwrite?: string): Promise<strin
 export function deleteExternalManifest(file: string): Promise<void> {
   return invoke<void>("extensions_delete", { file });
 }
+
+export interface ExtensionHistoryEntry {
+  at: number;
+  action: string;
+  file: string;
+}
+
+export function getExtensionHistory(): Promise<ExtensionHistoryEntry[]> {
+  return invoke<ExtensionHistoryEntry[]>("extensions_history");
+}

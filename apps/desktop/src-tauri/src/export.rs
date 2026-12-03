@@ -61,7 +61,7 @@ pub(crate) fn open_path(path: &Path) -> Result<(), String> {
 
 const MAX_SEARCH_EXPORT_BYTES: usize = 2 * 1024 * 1024;
 
-fn write_search_export(destination: &Path, content: &str) -> Result<PathBuf, String> {
+fn write_text_export(destination: &Path, content: &str) -> Result<PathBuf, String> {
     let extension = destination
         .extension()
         .and_then(|value| value.to_str())
@@ -89,13 +89,39 @@ fn write_search_export(destination: &Path, content: &str) -> Result<PathBuf, Str
 }
 
 #[tauri::command]
+pub fn export_text_file(destination: String, content: String) -> Result<String, String> {
+    let path = write_text_export(Path::new(&destination), &content)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 pub fn export_search_results(destination: String, content: String) -> Result<String, String> {
-    let path = write_search_export(Path::new(&destination), &content)?;
+    let path = write_text_export(Path::new(&destination), &content)?;
     crate::diagnostics::log(
         "info",
         &format!("exported search results to {}", path.display()),
     );
     Ok(path.to_string_lossy().to_string())
+}
+
+const MAX_READ_TEXT_BYTES: u64 = 512 * 1024;
+
+#[tauri::command]
+pub fn read_text_file(source: String) -> Result<String, String> {
+    let path = Path::new(&source);
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !matches!(extension.as_str(), "md" | "json" | "txt") {
+        return Err("import file must be .md, .json or .txt".to_string());
+    }
+    let metadata = fs::metadata(path).map_err(|error| format!("stat {source}: {error}"))?;
+    if metadata.len() > MAX_READ_TEXT_BYTES {
+        return Err("import file is larger than 512 KiB".to_string());
+    }
+    fs::read_to_string(path).map_err(|error| format!("read {source}: {error}"))
 }
 
 #[tauri::command]
@@ -164,14 +190,29 @@ mod tests {
     fn writes_search_exports_with_allowed_extensions() {
         let dir = temp_dir("search");
         let path = dir.join("results.md");
-        write_search_export(&path, "# results").expect("write");
+        write_text_export(&path, "# results").expect("write");
         assert_eq!(fs::read_to_string(&path).expect("read"), "# results");
 
         let json = dir.join("results.json");
-        write_search_export(&json, "[]").expect("json");
+        write_text_export(&json, "[]").expect("json");
         assert!(json.is_file());
 
-        assert!(write_search_export(&dir.join("results.exe"), "x").is_err());
+        assert!(write_text_export(&dir.join("results.exe"), "x").is_err());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn reads_allowed_text_files_with_a_size_limit() {
+        let dir = temp_dir("read");
+        let json = dir.join("deck.json");
+        fs::write(&json, "{\"ok\":true}").expect("write");
+        assert_eq!(
+            read_text_file(json.to_string_lossy().to_string()).expect("read"),
+            "{\"ok\":true}"
+        );
+        let exe = dir.join("deck.exe");
+        fs::write(&exe, "nope").expect("write");
+        assert!(read_text_file(exe.to_string_lossy().to_string()).is_err());
         fs::remove_dir_all(&dir).ok();
     }
 

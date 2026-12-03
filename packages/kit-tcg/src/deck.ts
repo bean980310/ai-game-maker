@@ -137,3 +137,46 @@ export function compareDecks(
     rows,
   };
 }
+
+export const DECK_PRESET_FORMAT = "aigm-deck-preset";
+export const DECK_PRESET_VERSION = 1;
+
+export interface DeckPresetDocument {
+  format: typeof DECK_PRESET_FORMAT;
+  version: number;
+  name: string;
+  cards: string[];
+}
+
+export function createDeckPresetDocument(
+  name: string,
+  cards: readonly string[],
+): DeckPresetDocument {
+  return {
+    format: DECK_PRESET_FORMAT,
+    version: DECK_PRESET_VERSION,
+    name: name.trim().slice(0, 80) || "덱 프리셋",
+    cards: cards.filter((card) => typeof card === "string" && card.trim()).slice(0, 60),
+  };
+}
+
+export function parseDeckPresetDocument(raw: unknown): DeckPresetDocument | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const data = raw as Record<string, unknown>;
+  if (data["format"] !== DECK_PRESET_FORMAT) return null;
+  if (data["version"] !== DECK_PRESET_VERSION) return null;
+  if (typeof data["name"] !== "string" || !data["name"].trim()) return null;
+  if (!Array.isArray(data["cards"])) return null;
+  const cards = data["cards"]
+    .filter((card): card is string => typeof card === "string")
+    .map((card) => card.trim())
+    .filter(Boolean)
+    .slice(0, 60);
+  if (cards.length === 0) return null;
+  return {
+    format: DECK_PRESET_FORMAT,
+    version: DECK_PRESET_VERSION,
+    name: data["name"].trim().slice(0, 80),
+    cards,
+  };
+}

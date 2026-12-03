@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   createRpgRuntime,
   getRpgState,
+  enemyPower,
+  enemyTierRank,
   normalizeDifficulty,
   normalizeRpgEnemy,
   normalizeRpgSession,
@@ -298,5 +300,34 @@ describe("enemy set simulation", () => {
     expect(reports[0]?.enemy.group).toBe("숲");
     expect(reports[1]?.result.losses).toBe(4);
     expect(reports[1]?.enemy.tier).toBe("boss");
+  });
+});
+
+describe("enemy difficulty curve helpers", () => {
+  it("orders tiers", () => {
+    expect(enemyTierRank("easy")).toBeLessThan(enemyTierRank("boss"));
+    expect(enemyTierRank("unknown")).toBe(1);
+  });
+
+  it("scores stronger enemies higher", () => {
+    const easy = enemyPower({
+      id: "a",
+      name: "약함",
+      hp: 5,
+      maxHp: 5,
+      attack: 1,
+      defense: 0,
+      xp: 1,
+    });
+    const boss = enemyPower({
+      id: "b",
+      name: "강함",
+      hp: 200,
+      maxHp: 200,
+      attack: 30,
+      defense: 20,
+      xp: 100,
+    });
+    expect(boss).toBeGreaterThan(easy);
   });
 });

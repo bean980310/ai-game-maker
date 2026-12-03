@@ -30,6 +30,7 @@ keyring = { version = "3.6", default-features = false, features = ["apple-native
 tauri-plugin-updater = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 time = { version = "0.3.41", features = ["formatting"] }
+tauri-plugin-clipboard-manager = "2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
