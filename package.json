@@ -19,13 +19,14 @@
     "test:integration": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -- --ignored",
     "tauri": "pnpm --filter @aigm/desktop tauri",
     "build:player": "pnpm --filter @aigm/player build",
-    "build:app": "pnpm build:sidecar && PATH=\"$PWD/tools:$PATH\" pnpm tauri build --bundles app",
-    "build:app:debug": "pnpm build:sidecar && PATH=\"$PWD/tools:$PATH\" pnpm tauri build --debug --bundles app",
+    "build:app": "pnpm build:sidecar && bash tools/build-app.sh",
+    "build:app:debug": "pnpm build:sidecar && bash tools/build-app.sh --debug",
     "build:sidecar": "bash tools/build-sidecar.sh",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "signing:check": "bash tools/signing-identity.sh status"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

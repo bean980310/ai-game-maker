@@ -353,10 +353,16 @@ pnpm tauri build --target aarch64-apple-darwin \
 > 업데이트 서명 개인 키와 비밀번호를 잃으면 기존 사용자에게 새 버전을 배포할 수 없습니다.
 > 키는 저장소 밖에 백업하세요.
 
-Apple Developer 인증서를 확보하면 같은 워크플로에 `APPLE_CERTIFICATE`,
-`APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`,
-`APPLE_TEAM_ID` secrets를 추가하는 것만으로 코드 서명과 노타리제이션이 활성화됩니다.
-그 전까지 내부 베타는 ad-hoc 서명으로 배포됩니다.
+GitHub Actions에서 코드 서명/노타리제이션을 사용하려면 다음 secrets를 등록합니다.
+
+- `APPLE_CERTIFICATE`: `.p12` 인증서의 base64 문자열
+- `APPLE_CERTIFICATE_PASSWORD`: `.p12` 암호
+- `APPLE_SIGNING_IDENTITY`: 예: `Developer ID Application: Name (TEAMID)` (선택)
+- `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`: 노타리제이션 시에만
+
+`APPLE_CERTIFICATE`가 없으면 워크플로는 ad-hoc 서명으로 빌드합니다. Apple Development
+인증서만 있는 경우 서명은 되지만 노타리제이션은 지원되지 않으므로, 공개 베타에는
+Developer ID Application 인증서를 사용하세요.
 
 ## Production Beta · Sprint 3 (진단 & 마이그레이션)
 
@@ -532,8 +538,27 @@ pnpm build:app:debug
 `build:app`은 `tools/rust-objcopy`를 PATH 앞에 두어, Homebrew Rust의 깨진
 `rust-objcopy` 심볼릭 링크 문제를 우회합니다. LLVM이 필요합니다(`brew install llvm`).
 
-- 현재 번들은 서명/노타리제이션 없이 생성됩니다(로컬 실행용).
+- `build:app`은 키체인의 서명 identity를 자동 선택합니다
+  (`Developer ID Application` 우선, 없으면 `Apple Development`). 없으면 ad-hoc(`-`)으로
+  빌드하고 경고를 출력합니다.
+- `pnpm signing:check`로 현재 사용 가능한 identity를 확인할 수 있습니다.
 - 패키징 앱은 시작 시 번들된 Python 사이드카를 자동 실행합니다.
+
+### 코드 서명 / 노타리제이션
+
+| 인증서 | 용도 | 공개 배포 |
+| --- | --- | --- |
+| Apple Development | 개발/내부 테스트, 등록된 장비 | 부적합 |
+| Developer ID Application | 팀 외부 배포 | 필요 |
+| Developer ID + notarization | Gatekeeper 경고 없는 공개 베타 | 권장 |
+
+- Xcode > Settings > Accounts > Manage Certificates에서 인증서를 생성/다운로드합니다.
+- Apple Development 인증서가 있으면 `pnpm build:app`이 자동으로 서명합니다. 서명
+  identity가 안정적이면 macOS 키체인 API 키 접근 프롬프트도 반복되지 않습니다.
+- 공개 배포용 노타리제이션은 **Developer ID Application** 인증서와
+  `APPLE_ID`/`APPLE_PASSWORD`(앱 전용 암호)/`APPLE_TEAM_ID`가 필요합니다.
+- Personal Team의 Apple Development 인증서는 로컬/내부 서명에는 사용할 수 있지만
+  노타리제이션과 공개 배포에는 사용할 수 없습니다.
 
 ### Python 사이드카
 
@@ -782,7 +807,7 @@ Production Beta Sprint 12:
 
 ## 참고
 
-- 코드 서명 인증서가 없어 내부 베타는 ad-hoc 서명으로 배포됩니다. 노타리제이션은 인증서 확보 후 추가합니다.
+- 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
 - 다음: Sprint 13 — 덱 프리셋 일괄 내보내기, 적 난이도 자동 제안, 클립보드 복사 형식 선택, 확장 이력 필터.
