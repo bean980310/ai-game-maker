@@ -4,6 +4,7 @@ import {
   type RpgEnemy,
   type RpgItem,
   type RpgPlayer,
+  type RpgSessionSnapshot,
   type RpgState,
 } from "./types";
 
@@ -63,7 +64,10 @@ export function createRpgState(): RpgState {
   };
 }
 
-export function createRpgResources(): Record<string, unknown> {
+export function createRpgResources(session?: RpgSessionSnapshot): Record<string, unknown> {
+  if (session) {
+    return { [RPG_RESOURCE]: structuredClone(session) };
+  }
   return { [RPG_RESOURCE]: createRpgState() };
 }
 
@@ -182,11 +186,13 @@ export interface RpgRuntime {
   reducers: Record<string, Reducer>;
 }
 
-export function createRpgRuntime(options: { seed?: number } = {}): RpgRuntime {
+export function createRpgRuntime(
+  options: { seed?: number; session?: RpgSessionSnapshot } = {},
+): RpgRuntime {
   const reducers = createRpgReducers();
   const kernel = Kernel.create({
     seed: options.seed ?? 1,
-    resources: createRpgResources(),
+    resources: createRpgResources(options.session),
     reducers,
   });
   return { kernel, reducers };

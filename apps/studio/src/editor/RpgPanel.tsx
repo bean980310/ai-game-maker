@@ -1,5 +1,15 @@
-import { createRpgRuntime, selectRpgView, type RpgView } from "@aigm/kit-rpg";
+import {
+  RPG_SESSION_COMPONENT,
+  createRpgRuntime,
+  readRpgSession,
+  selectRpgView,
+  snapshotRpgView,
+  type RpgSessionSnapshot,
+  type RpgView,
+} from "@aigm/kit-rpg";
+import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmAction } from "../lib/dialogs";
 
 function Bar({ value, max, tone }: { value: number; max: number; tone: "hp" | "mp" }) {
   const percent = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
@@ -10,9 +20,16 @@ function Bar({ value, max, tone }: { value: number; max: number; tone: "hp" | "m
   );
 }
 
-export function RpgPanel() {
+export function RpgPanel({
+  project,
+  onUpdate,
+}: {
+  project: Project;
+  onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
+}) {
   const kernelRef = useRef<ReturnType<typeof createRpgRuntime>["kernel"] | null>(null);
   const [view, setView] = useState<RpgView | null>(null);
+  const [showSessions, setShowSessions] = useState(false);
 
   const publish = useCallback(() => {
     const kernel = kernelRef.current;
@@ -30,6 +47,67 @@ export function RpgPanel() {
   useEffect(() => {
     newBattle();
   }, [newBattle]);
+
+  const sessions = project.entities
+    .filter((entity) => entity.kind === "rpg.session")
+    .map((entity) => ({ entity, snapshot: readRpgSession(entity) }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        entity: (typeof project.entities)[number];
+        snapshot: RpgSessionSnapshot;
+      } => entry.snapshot !== null,
+    );
+
+  const saveSession = () => {
+    if (!view) return;
+    const stamp = new Date().toLocaleString("ko-KR");
+    const snapshot = snapshotRpgView(view);
+    onUpdate((draft) => {
+      let index = 1;
+      while (draft.entities.some((entity) => entity.id === `rpg-session-${index}`)) {
+        index += 1;
+      }
+      draft.entities.push({
+        id: `rpg-session-${index}`,
+        kind: "rpg.session",
+        name: `RPG 세션 ${stamp}`,
+        tags: [],
+        components: { [RPG_SESSION_COMPONENT]: snapshot },
+      });
+    }, "rpg:session:save");
+    setShowSessions(true);
+  };
+
+  const loadSession = useCallback(
+    (snapshot: RpgSessionSnapshot) => {
+      const { kernel } = createRpgRuntime({
+        seed: Math.floor(Math.random() * 1_000_000),
+        session: snapshot,
+      });
+      kernelRef.current = kernel;
+      publish();
+      setShowSessions(false);
+    },
+    [publish],
+  );
+
+  const renameSession = (id: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    onUpdate((draft) => {
+      const entity = draft.entities.find((candidate) => candidate.id === id);
+      if (entity) entity.name = trimmed;
+    }, `rpg:${id}:name`);
+  };
+
+  const deleteSession = async (id: string, name: string) => {
+    if (!(await confirmAction(`"${name}" 저장 세션을 삭제할까요?`))) return;
+    onUpdate((draft) => {
+      draft.entities = draft.entities.filter((entity) => entity.id !== id);
+    }, `rpg:${id}:delete`);
+  };
 
   const dispatch = (type: string, payload?: unknown) => {
     const kernel = kernelRef.current;
@@ -52,10 +130,80 @@ export function RpgPanel() {
             kit.rpg · {view.status} · turn {view.turn}
           </p>
         </div>
-        <button type="button" className="toolbar-button primary" onClick={newBattle}>
-          새 전투
-        </button>
+        <div className="tcg-head-actions">
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={saveSession}
+            disabled={!view}
+          >
+            세션 저장
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={() => setShowSessions((open) => !open)}
+          >
+            불러오기 ({sessions.length})
+          </button>
+          <button type="button" className="toolbar-button primary" onClick={newBattle}>
+            새 전투
+          </button>
+        </div>
       </div>
+
+      {showSessions && (
+        <section className="session-list">
+          <div className="deck-editor-head">
+            <h4>
+              저장된 전투 <span className="count">{sessions.length}</span>
+            </h4>
+          </div>
+          {sessions.length === 0 ? (
+            <p className="card-note">
+              `세션 저장`으로 현재 전투 상태(플레이어/적/인벤토리/로그)를 저장하세요.
+            </p>
+          ) : (
+            <ul>
+              {sessions.map(({ entity, snapshot }) => (
+                <li key={entity.id}>
+                  <div>
+                    <input
+                      key={`${entity.id}:name`}
+                      className="text-input session-name"
+                      defaultValue={entity.name}
+                      onBlur={(event) => renameSession(entity.id, event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") event.currentTarget.blur();
+                      }}
+                    />
+                    <span>
+                      {snapshot.status} · turn {snapshot.turn} · HP {snapshot.player.hp}/
+                      {snapshot.player.maxHp} · 적 {snapshot.enemy.hp}/{snapshot.enemy.maxHp}
+                    </span>
+                  </div>
+                  <div className="session-actions">
+                    <button
+                      type="button"
+                      className="toolbar-button"
+                      onClick={() => loadSession(snapshot)}
+                    >
+                      불러오기
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => void deleteSession(entity.id, entity.name)}
+                    >
+                      삭제
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {view.status === "victory" && <p className="tcg-winner">승리! XP를 획득했습니다.</p>}
       {view.status === "defeat" && (

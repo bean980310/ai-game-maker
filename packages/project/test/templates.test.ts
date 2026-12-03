@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { PROJECT_TEMPLATES, createProjectFromTemplate, duplicateProjectDocument } from "../src";
+import {
+  PROJECT_TEMPLATES,
+  computeProjectStats,
+  createProjectFromTemplate,
+  duplicateProjectDocument,
+} from "../src";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -52,5 +57,39 @@ describe("project templates", () => {
     expect(() => createProjectFromTemplate("nope", "x", NOW)).toThrow(
       /unknown project template/,
     );
+  });
+});
+
+describe("project statistics", () => {
+  it("counts demo entities, flows and words", () => {
+    const project = createProjectFromTemplate("demo-vn", "통계", NOW);
+    const stats = computeProjectStats(project);
+    expect(stats.entities).toBe(4);
+    expect(stats.flows).toBe(1);
+    expect(stats.nodes).toBe(6);
+    expect(stats.edges).toBe(6);
+    expect(stats.lineNodes).toBe(4);
+    expect(stats.choiceNodes).toBe(1);
+    expect(stats.words).toBeGreaterThan(0);
+    expect(stats.estimatedMinutes).toBeGreaterThanOrEqual(1);
+    expect(stats.assets).toBe(3);
+    expect(stats.assetsByKind["image"]).toBe(2);
+    expect(stats.assetsByKind["voice"]).toBe(1);
+    expect(stats.cards).toBe(0);
+  });
+
+  it("counts kit entities and asset bytes", () => {
+    const project = createProjectFromTemplate("tcg-starter", "카드", NOW);
+    project.assets.push({
+      id: "asset-1",
+      kind: "image",
+      logicalPath: "assets/a.png",
+      tags: [],
+      bytes: 2048,
+    });
+    const stats = computeProjectStats(project);
+    expect(stats.cards).toBe(1);
+    expect(stats.assetBytes).toBe(2048);
+    expect(stats.estimatedMinutes).toBe(0);
   });
 });

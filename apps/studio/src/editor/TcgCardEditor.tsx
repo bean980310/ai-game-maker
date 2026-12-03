@@ -1,4 +1,11 @@
-import { STARTER_CARDS, TCG_CARD_COMPONENT, type CardDefinition } from "@aigm/kit-tcg";
+import {
+  STARTER_CARDS,
+  TCG_CARD_COMPONENT,
+  assessCard,
+  assessCards,
+  type BalanceVerdict,
+  type CardDefinition,
+} from "@aigm/kit-tcg";
 import type { Asset, Project } from "@aigm/schema";
 import { useCallback } from "react";
 import { CardArt } from "../components/CardArt";
@@ -112,6 +119,9 @@ export function TcgCardEditor({
   const cards = Object.values(definitions).sort(
     (left, right) => left.cost - right.cost || left.name.localeCompare(right.name),
   );
+  const assessments = assessCards(definitions);
+  const balanceCount = (verdict: BalanceVerdict) =>
+    assessments.filter((card) => card.verdict === verdict).length;
 
   return (
     <section className="card-editor">
@@ -119,9 +129,15 @@ export function TcgCardEditor({
         <h4>
           카드 편집 <span className="count">{cards.length} cards</span>
         </h4>
-        <button type="button" className="toolbar-button" onClick={createCard}>
-          새 카드
-        </button>
+        <div className="card-editor-tools">
+          <span className="balance-summary" title="스탯 합계 기준의 휴리스틱">
+            과함 {balanceCount("over")} · 적정 {balanceCount("ok")} · 부족{" "}
+            {balanceCount("under")}
+          </span>
+          <button type="button" className="toolbar-button" onClick={createCard}>
+            새 카드
+          </button>
+        </div>
       </div>
 
       <div className="card-editor-list">
@@ -129,6 +145,9 @@ export function TcgCardEditor({
           const custom = isCustomCard(project, definition.id);
           const builtIn = STARTER_CARDS[definition.id] !== undefined;
           const count = deck.filter((id) => id === definition.id).length;
+          const balance = assessCard(definition);
+          const balanceLabel =
+            balance.verdict === "over" ? "과함" : balance.verdict === "under" ? "부족" : "적정";
           return (
             <div key={definition.id} className="card-editor-row">
               <div className="card-editor-main">
@@ -247,6 +266,12 @@ export function TcgCardEditor({
               </div>
               <div className="card-editor-actions">
                 <span className="tag">{builtIn ? "기본" : "커스텀"}</span>
+                <span
+                  className={`balance-badge ${balance.verdict}`}
+                  title={balance.notes.join(" ") || "스탯 합계가 비용대비 적정합니다."}
+                >
+                  {balanceLabel}
+                </span>
                 <div className="deck-stepper">
                   <button
                     type="button"

@@ -39,6 +39,15 @@ export interface RpgState {
   log: string[];
 }
 
+export interface RpgSessionSnapshot {
+  status: RpgStatus;
+  turn: number;
+  player: RpgPlayer;
+  enemy: RpgEnemy;
+  inventory: RpgItem[];
+  log: string[];
+}
+
 export interface RpgView {
   status: RpgStatus;
   turn: number;

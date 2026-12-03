@@ -1,6 +1,8 @@
-import { SCHEMA_VERSION } from "@aigm/schema";
+import { EXTENSION_API_VERSION, listExtensions } from "@aigm/extensions";
+import { computeProjectStats } from "@aigm/project";
+import { SCHEMA_VERSION, type Project } from "@aigm/schema";
 import { isTauri, invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_GENERATION_SETTINGS,
   generationHealth,
@@ -270,13 +272,25 @@ function JobsPanel() {
   );
 }
 
+function formatBytes(value: number): string {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function SystemPanel({
   projectRoot,
-  assetCount,
+  project,
 }: {
   projectRoot: string;
-  assetCount: number;
+  project: Project;
 }) {
+  const stats = useMemo(() => computeProjectStats(project), [project]);
+  const kinds = Object.entries(stats.entitiesByKind)
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, 3)
+    .map(([kind, count]) => `${kind} ${count}`)
+    .join(" · ");
   const [ping, setPing] = useState<Result<PingResponse>>({ state: "checking" });
   const [health, setHealth] = useState<Result<HealthResponse>>({ state: "checking" });
   const [harness, setHarness] = useState<Result<HarnessReport>>({ state: "checking" });
@@ -431,7 +445,58 @@ export function SystemPanel({
           </div>
         </article>
 
-        <AssetIntegrityCard root={projectRoot} assetCount={assetCount} />
+        <article className="card">
+          <div className="card-head">
+            <span className="dot dot-ok" aria-hidden="true" />
+            <h3>Project stats</h3>
+            <span className="tag">read-only</span>
+          </div>
+          <div className="details">
+            <DetailRow
+              label="entities"
+              value={`${stats.entities}${kinds ? ` · ${kinds}` : ""}`}
+            />
+            <DetailRow
+              label="flows"
+              value={`${stats.flows} flows · ${stats.nodes} nodes · ${stats.edges} edges`}
+            />
+            <DetailRow
+              label="script"
+              value={`${stats.lineNodes} lines · ${stats.words} words · ~${stats.estimatedMinutes} min`}
+            />
+            <DetailRow
+              label="assets"
+              value={`${stats.assets} · ${formatBytes(stats.assetBytes)}`}
+            />
+            <DetailRow
+              label="kits"
+              value={`cards ${stats.cards} · scenes ${stats.scenes} · npcs ${stats.npcs}`}
+            />
+          </div>
+        </article>
+
+        <article className="card">
+          <div className="card-head">
+            <span className="dot dot-ok" aria-hidden="true" />
+            <h3>Extensions</h3>
+            <span className="tag">API v{EXTENSION_API_VERSION}</span>
+          </div>
+          <div className="details">
+            {listExtensions().map((extension) => (
+              <DetailRow
+                key={extension.id}
+                label={extension.id}
+                value={`${extension.name} v${extension.version} · ${extension.capabilities.join(", ")}`}
+              />
+            ))}
+          </div>
+          <p className="card-note">
+            코드 레벨 확장 API입니다. 서드파티 코드를 런타임에 로드하지 않으며, 새 킷은
+            워크스페이스 패키지로 등록합니다.
+          </p>
+        </article>
+
+        <AssetIntegrityCard root={projectRoot} assetCount={project.assets.length} />
 
         <DiagnosticsCard />
 
@@ -447,9 +512,9 @@ export function SystemPanel({
             <DetailRow label="rng" value="mulberry32 (seeded)" />
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
-            <DetailRow label="tests" value="13 kernel · 34 project" />
-            <DetailRow label="kit" value="vn 10 · tcg 17" />
-            <DetailRow label="kits" value="trpg 11 · rpg 7" />
+            <DetailRow label="tests" value="13 kernel · 36 project" />
+            <DetailRow label="kit" value="vn 10 · tcg 20" />
+            <DetailRow label="kits" value="trpg 11 · rpg 10" />
           </div>
         </article>
       </section>

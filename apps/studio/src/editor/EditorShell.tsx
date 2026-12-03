@@ -298,7 +298,7 @@ export function EditorShell() {
           )}
 
           {state.view === "system" && (
-            <SystemPanel projectRoot={state.root} assetCount={project.assets.length} />
+            <SystemPanel projectRoot={state.root} project={project} />
           )}
         </main>
 

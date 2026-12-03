@@ -1,6 +1,14 @@
 import { verifyReplay } from "@aigm/engine";
 import { describe, expect, it } from "vitest";
-import { createRpgRuntime, getRpgState, selectRpgView, type RpgRuntime } from "../src";
+import {
+  createRpgRuntime,
+  getRpgState,
+  normalizeRpgSession,
+  readRpgSession,
+  selectRpgView,
+  snapshotRpgView,
+  type RpgRuntime,
+} from "../src";
 
 function started(seed = 4): RpgRuntime {
   const runtime = createRpgRuntime({ seed });
@@ -117,5 +125,54 @@ describe("kit-rpg", () => {
       { reducers: runtime.reducers },
     );
     expect(verification.ok).toBe(true);
+  });
+});
+
+describe("rpg session snapshots", () => {
+  it("normalizes hostile session data", () => {
+    const session = normalizeRpgSession({
+      status: "paused",
+      turn: 99999,
+      player: { level: 0, hp: 999, maxHp: 10, mp: -3, maxMp: 5, xp: -1 },
+      enemy: { id: "", name: "", hp: 999, maxHp: 1 },
+      inventory: [{ id: "potion", name: "물약", heal: 999 }, { id: "x" }, 7],
+      log: ["한 줄", 3],
+    });
+    expect(session).not.toBeNull();
+    expect(session?.status).toBe("battle");
+    expect(session?.turn).toBe(9999);
+    expect(session?.player.level).toBe(1);
+    expect(session?.player.hp).toBe(10);
+    expect(session?.player.mp).toBe(0);
+    expect(session?.enemy.id).toBe("enemy");
+    expect(session?.enemy.hp).toBe(1);
+    expect(session?.inventory).toEqual([{ id: "potion", name: "물약", heal: 999 }]);
+    expect(session?.log).toEqual(["한 줄"]);
+  });
+
+  it("round-trips a battle into a new runtime", () => {
+    const runtime = started(21);
+    dispatch(runtime, "rpg.attack");
+    const view = selectRpgView(runtime.kernel.state);
+    const snapshot = snapshotRpgView(view);
+
+    const restored = createRpgRuntime({ seed: 77, session: snapshot });
+    const state = getRpgState(restored.kernel.state);
+    expect(state.status).toBe(view.status);
+    expect(state.turn).toBe(view.turn);
+    expect(state.player.hp).toBe(view.player.hp);
+    expect(state.enemy.hp).toBe(view.enemy.hp);
+    expect(state.log).toEqual(view.log);
+  });
+
+  it("reads sessions from entities", () => {
+    const session = readRpgSession({
+      id: "session-1",
+      name: "저장",
+      components: { "rpg.session": { turn: 3, player: { level: 2 } } },
+    });
+    expect(session?.turn).toBe(3);
+    expect(session?.player.level).toBe(2);
+    expect(readRpgSession({ id: "x", name: "x" })).toBeNull();
   });
 });

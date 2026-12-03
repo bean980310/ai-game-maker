@@ -4,3 +4,4 @@ export * from "./fixtures";
 export * from "./script";
 export * from "./store";
 export * from "./templates";
+export * from "./stats";

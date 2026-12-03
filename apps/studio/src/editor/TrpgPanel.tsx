@@ -104,6 +104,15 @@ export function TrpgPanel({
     [publish],
   );
 
+  const renameSession = (id: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    onUpdate((draft) => {
+      const entity = draft.entities.find((candidate) => candidate.id === id);
+      if (entity) entity.name = trimmed;
+    }, `trpg:${id}:name`);
+  };
+
   const deleteSession = async (id: string, name: string) => {
     if (!(await confirmAction(`"${name}" 저장 세션을 삭제할까요?`))) return;
     onUpdate((draft) => {
@@ -178,10 +187,18 @@ export function TrpgPanel({
               {sessions.map(({ entity, snapshot }) => (
                 <li key={entity.id}>
                   <div>
-                    <strong>{entity.name}</strong>
+                    <input
+                      key={`${entity.id}:name`}
+                      className="text-input session-name"
+                      defaultValue={entity.name}
+                      onBlur={(event) => renameSession(entity.id, event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") event.currentTarget.blur();
+                      }}
+                    />
                     <span>
                       {snapshot.status} · {snapshot.scene} · HP {snapshot.character.hp}/
-                      {snapshot.character.maxHp}
+                      {snapshot.character.maxHp} · {snapshot.history.length} rolls
                     </span>
                   </div>
                   <div className="session-actions">

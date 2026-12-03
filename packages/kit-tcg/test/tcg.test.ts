@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   STARTER_CARDS,
   STARTER_DECK,
+  assessCard,
+  assessCards,
   collectCardDefinitions,
   createTcgRuntime,
   getTcgResource,
@@ -325,5 +327,49 @@ describe("balance simulation", () => {
     });
     expect(report.games).toBe(3);
     expect(report.cardPlays["rock"]).toBeGreaterThan(0);
+  });
+});
+
+describe("card balance guide", () => {
+  it("rates the starter cards as reasonable", () => {
+    const assessments = assessCards(STARTER_CARDS);
+    expect(assessments).toHaveLength(4);
+    expect(assessments.every((card) => card.verdict === "ok")).toBe(true);
+  });
+
+  it("flags clearly over- and under-statted cards", () => {
+    const over = assessCard({
+      id: "over",
+      name: "과함",
+      cost: 1,
+      attack: 10,
+      health: 10,
+      text: "",
+    });
+    expect(over.verdict).toBe("over");
+    expect(over.delta).toBeGreaterThan(0);
+
+    const under = assessCard({
+      id: "under",
+      name: "부족",
+      cost: 5,
+      attack: 0,
+      health: 1,
+      text: "",
+    });
+    expect(under.verdict).toBe("under");
+    expect(under.delta).toBeLessThan(0);
+  });
+
+  it("warns that text effects are not scored", () => {
+    const assessment = assessCard({
+      id: "text",
+      name: "텍스트",
+      cost: 2,
+      attack: 2,
+      health: 3,
+      text: "카드를 한 장 뽑습니다.",
+    });
+    expect(assessment.notes.some((note) => note.includes("텍스트"))).toBe(true);
   });
 });

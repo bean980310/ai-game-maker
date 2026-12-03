@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@aigm/engine": "workspace:*",
+    "@aigm/extensions": "workspace:*",
     "@aigm/kit-rpg": "workspace:*",
     "@aigm/kit-tcg": "workspace:*",
     "@aigm/kit-trpg": "workspace:*",

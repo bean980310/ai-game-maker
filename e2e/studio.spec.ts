@@ -70,6 +70,8 @@ test.describe("TCG card editor", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "킷 데모", exact: true }).click();
     await page.getByRole("button", { name: /카드 편집/ }).click();
+    await expect(page.locator(".balance-summary")).toBeVisible();
+    await expect(page.locator(".balance-badge")).toHaveCount(4);
 
     const rows = page.locator(".card-editor-row");
     const before = await rows.count();
@@ -160,5 +162,20 @@ test.describe("preferences", () => {
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-accent", "blue");
     await expect(page.locator("html")).toHaveAttribute("data-reduce-motion", "true");
+  });
+});
+
+test.describe("RPG sessions", () => {
+  test("saves and restores a battle", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("tab", { name: "RPG", exact: true }).click();
+    await page.getByRole("button", { name: "세션 저장", exact: true }).click();
+    const list = page.locator(".session-list");
+    await expect(list).toBeVisible();
+    await expect(list.locator("li")).toHaveCount(1);
+    await list.getByRole("button", { name: "불러오기", exact: true }).click();
+    await expect(list).toHaveCount(0);
+    await expect(page.locator(".sheet-panel")).toContainText("RPG");
   });
 });
