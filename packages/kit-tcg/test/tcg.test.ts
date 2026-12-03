@@ -234,6 +234,7 @@ describe("card definitions", () => {
       attack: 0,
       health: 1,
       text: "강력한 카드",
+      artAssetId: null,
     });
   });
 

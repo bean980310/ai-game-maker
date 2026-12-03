@@ -1,6 +1,7 @@
 import type { Asset, Entity, FlowNode, Project } from "@aigm/schema";
 import { useEffect, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
+import { confirmAction } from "../lib/dialogs";
 import { fetchAssetPreview, isAssetResult } from "../lib/jobs";
 import { nextAssetId } from "./assetIds";
 import { normalizeColor, readComponent, stringField } from "./entityComponents";
@@ -98,8 +99,9 @@ export function Inspector({
         projectRoot={projectRoot}
         onUpdate={onUpdate}
         onDelete={() => {
-          if (window.confirm(`"${entity.name}" 엔티티를 삭제할까요?`))
-            onDeleteEntity(entity.id);
+          void confirmAction(`"${entity.name}" 엔티티를 삭제할까요?`).then((confirmed) => {
+            if (confirmed) onDeleteEntity(entity.id);
+          });
         }}
       />
     );
@@ -120,7 +122,9 @@ export function Inspector({
         projectRoot={projectRoot}
         onUpdate={onUpdate}
         onDelete={() => {
-          if (window.confirm(`"${asset.id}" 에셋을 삭제할까요?`)) onDeleteAsset(asset.id);
+          void confirmAction(`"${asset.id}" 에셋을 삭제할까요?`).then((confirmed) => {
+            if (confirmed) onDeleteAsset(asset.id);
+          });
         }}
       />
     );

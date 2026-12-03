@@ -15,7 +15,7 @@ use tauri::Manager;
 
 pub(crate) const PROJECT_FILE: &str = "project.json";
 const ALLOWED_PREFIXES: [&str; 3] = ["entities/", "flows/", "assets/"];
-const BACKUP_DIR: &str = "backups";
+pub(crate) const BACKUP_DIR: &str = "backups";
 const MAX_BACKUPS: usize = 10;
 const BACKUP_INTERVAL_MS: u64 = 10 * 60 * 1000;
 
@@ -96,9 +96,13 @@ fn copy_json_dir(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn backup_project(root: &Path, now: u64) -> Result<(), String> {
+pub(crate) fn backup_project(
+    root: &Path,
+    now: u64,
+    force: bool,
+) -> Result<Option<PathBuf>, String> {
     if !root.join(PROJECT_FILE).is_file() {
-        return Ok(());
+        return Ok(None);
     }
     let backup_root = root.join(BACKUP_DIR);
     fs::create_dir_all(&backup_root)
@@ -117,13 +121,20 @@ fn backup_project(root: &Path, now: u64) -> Result<(), String> {
         .collect();
     existing.sort_by_key(|(stamp, _)| *stamp);
 
-    if let Some((latest, _)) = existing.last() {
-        if now.saturating_sub(*latest) < BACKUP_INTERVAL_MS {
-            return Ok(());
+    if !force {
+        if let Some((latest, _)) = existing.last() {
+            if now.saturating_sub(*latest) < BACKUP_INTERVAL_MS {
+                return Ok(None);
+            }
         }
     }
 
-    let target = backup_root.join(now.to_string());
+    let mut stamp = now;
+    let mut target = backup_root.join(stamp.to_string());
+    while target.exists() {
+        stamp = stamp.saturating_add(1);
+        target = backup_root.join(stamp.to_string());
+    }
     fs::create_dir_all(&target).map_err(|error| format!("create {}: {error}", target.display()))?;
     fs::copy(root.join(PROJECT_FILE), target.join(PROJECT_FILE))
         .map_err(|error| format!("copy project.json: {error}"))?;
@@ -138,12 +149,18 @@ fn backup_project(root: &Path, now: u64) -> Result<(), String> {
             .map_err(|error| format!("copy manifest: {error}"))?;
     }
 
-    existing.push((now, target));
+    existing.push((stamp, target.clone()));
     while existing.len() > MAX_BACKUPS {
         let (_, oldest) = existing.remove(0);
         fs::remove_dir_all(oldest).ok();
     }
-    Ok(())
+    Ok(Some(target))
+}
+
+/// Creates a backup immediately, ignoring the periodic throttle.
+pub(crate) fn force_backup(root: &Path) -> Result<PathBuf, String> {
+    backup_project(root, unix_millis(), true)?
+        .ok_or_else(|| "project has no project.json to back up".to_string())
 }
 
 /// Writes each file atomically. `project.json` is written last so an
@@ -155,7 +172,7 @@ fn write_project_files(root: &Path, files: &BTreeMap<String, String>) -> Result<
         ));
     }
 
-    if let Err(error) = backup_project(root, unix_millis()) {
+    if let Err(error) = backup_project(root, unix_millis(), false) {
         eprintln!("project backup failed: {error}");
     }
 
@@ -325,13 +342,15 @@ mod tests {
         fs::create_dir_all(root.join("entities")).expect("entities");
         fs::write(root.join("entities/a.json"), "{}").expect("entity");
 
-        backup_project(&root, 1_000).expect("first");
-        backup_project(&root, 2_000).expect("throttled");
+        backup_project(&root, 1_000, false).expect("first");
+        assert!(backup_project(&root, 2_000, false)
+            .expect("throttled")
+            .is_none());
         let count = fs::read_dir(root.join(BACKUP_DIR)).expect("read").count();
         assert_eq!(count, 1);
 
         for index in 0..12 {
-            backup_project(&root, 1_000 + BACKUP_INTERVAL_MS * (index + 2)).expect("backup");
+            backup_project(&root, 1_000 + BACKUP_INTERVAL_MS * (index + 2), false).expect("backup");
         }
         let count = fs::read_dir(root.join(BACKUP_DIR)).expect("read").count();
         assert_eq!(count, MAX_BACKUPS);

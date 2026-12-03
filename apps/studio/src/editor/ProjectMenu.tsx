@@ -7,6 +7,8 @@ interface ProjectMenuProps {
   onNew: () => Promise<void>;
   onOpen: () => Promise<void>;
   onImport: () => Promise<void>;
+  onDuplicate: () => void;
+  onBackups: () => void;
   onSaveAs: () => Promise<void>;
   onExport: () => Promise<void>;
   onClose: () => Promise<void>;
@@ -19,6 +21,8 @@ export function ProjectMenu({
   onNew,
   onOpen,
   onImport,
+  onDuplicate,
+  onBackups,
   onSaveAs,
   onExport,
   onClose,
@@ -104,6 +108,28 @@ export function ProjectMenu({
               onClick={() => void run(onExport)}
             >
               프로젝트 내보내기 (zip)…
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              onClick={() => {
+                setOpen(false);
+                onDuplicate();
+              }}
+            >
+              프로젝트 복제…
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={busy}
+              onClick={() => {
+                setOpen(false);
+                onBackups();
+              }}
+            >
+              백업 복원…
             </button>
             <div className="project-menu-sep" />
             <button

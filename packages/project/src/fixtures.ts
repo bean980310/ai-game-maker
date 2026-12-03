@@ -153,6 +153,28 @@ export function createDemoProject(now: string = new Date().toISOString()): Proje
   });
 }
 
+function shortHash(value: string): string {
+  let hash = 5381;
+  for (const character of value) {
+    hash = (hash * 33 + (character.codePointAt(0) ?? 0)) >>> 0;
+  }
+  return hash.toString(36).slice(0, 6);
+}
+
+/** File-safe project id derived from a display name. */
+export function projectIdFromName(
+  name: string,
+  now: string = new Date().toISOString(),
+): string {
+  const trimmed = name.trim() || "새 프로젝트";
+  const slug = trimmed
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
+    .slice(0, 48);
+  return slug || `project-${now.replace(/\D/g, "").slice(0, 14)}-${shortHash(trimmed)}`;
+}
+
 /**
  * Blank VN project for the "new project" flow. Korean names fall back to a
  * timestamped id because project ids double as file names.
@@ -162,12 +184,7 @@ export function createBlankProject(
   now: string = new Date().toISOString(),
 ): Project {
   const trimmed = name.trim() || "새 프로젝트";
-  const slug = trimmed
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "")
-    .slice(0, 48);
-  const id = slug || `project-${Date.now().toString(36)}`;
+  const id = projectIdFromName(trimmed, now);
   return ProjectSchema.parse({
     meta: {
       id,

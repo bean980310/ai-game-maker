@@ -1,10 +1,11 @@
+import { PROJECT_TEMPLATES } from "@aigm/project";
 import { useState } from "react";
 import type { RecentProject } from "../lib/projects";
 import { UpdateButton } from "./UpdateButton";
 
 interface WelcomeScreenProps {
   recent: RecentProject[];
-  onCreate: (name: string) => Promise<void>;
+  onCreate: (name: string, templateId: string) => Promise<void>;
   onOpen: () => Promise<void>;
   onImport: () => Promise<void>;
   onOpenRecent: (path: string) => Promise<void>;
@@ -30,6 +31,7 @@ export function WelcomeScreen({
   onForget,
 }: WelcomeScreenProps) {
   const [name, setName] = useState("");
+  const [template, setTemplate] = useState("blank-vn");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +53,7 @@ export function WelcomeScreen({
       return;
     }
     void run(async () => {
-      await onCreate(name);
+      await onCreate(name, template);
       setName("");
     });
   };
@@ -80,6 +82,22 @@ export function WelcomeScreen({
             새 프로젝트를 만들거나, 기존 프로젝트 폴더를 열 수 있습니다. 최근 프로젝트는 다음
             실행 때 자동으로 이어집니다.
           </p>
+
+          <div className="template-grid" role="radiogroup" aria-label="프로젝트 템플릿">
+            {PROJECT_TEMPLATES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={template === item.id}
+                className={`template-card${template === item.id ? " active" : ""}`}
+                onClick={() => setTemplate(item.id)}
+              >
+                <strong>{item.name}</strong>
+                <span>{item.description}</span>
+              </button>
+            ))}
+          </div>
 
           <div className="welcome-new">
             <div className="field">

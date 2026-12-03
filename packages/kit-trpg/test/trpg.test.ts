@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   createTrpgRuntime,
   getTrpgState,
+  readTrpgNpc,
+  readTrpgScene,
   resolveRoll,
   selectTrpgView,
   type TrpgRuntime,
@@ -106,5 +108,35 @@ describe("kit-trpg", () => {
       { reducers: runtime.reducers },
     );
     expect(verification.ok).toBe(true);
+  });
+});
+
+describe("trpg campaign helpers", () => {
+  it("reads scenes with clamped text", () => {
+    const scene = readTrpgScene({
+      id: "scene-1",
+      name: "  폐허  ",
+      components: { "trpg.scene": { summary: "  무너진 탑  " } },
+    });
+    expect(scene).toEqual({
+      id: "scene-1",
+      name: "폐허",
+      summary: "무너진 탑",
+    });
+  });
+
+  it("reads npcs and falls back safely", () => {
+    const npc = readTrpgNpc({
+      id: "npc-1",
+      name: "",
+      components: { "trpg.npc": { role: "상인", notes: "비밀을 판다" } },
+    });
+    expect(npc.name).toBe("npc-1");
+    expect(npc.role).toBe("상인");
+    expect(npc.notes).toBe("비밀을 판다");
+
+    const empty = readTrpgNpc({ id: "npc-2", name: "경비" });
+    expect(empty.role).toBe("");
+    expect(empty.notes).toBe("");
   });
 });

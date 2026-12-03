@@ -4,7 +4,9 @@ import {
   type TrpgAttribute,
   type TrpgView,
 } from "@aigm/kit-trpg";
+import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TrpgCampaignEditor } from "./TrpgCampaignEditor";
 
 const ATTRIBUTE_LABEL: Record<TrpgAttribute, string> = {
   body: "육체",
@@ -14,7 +16,13 @@ const ATTRIBUTE_LABEL: Record<TrpgAttribute, string> = {
 
 const ATTRIBUTES: TrpgAttribute[] = ["body", "mind", "charm"];
 
-export function TrpgPanel() {
+export function TrpgPanel({
+  project,
+  onUpdate,
+}: {
+  project: Project;
+  onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
+}) {
   const kernelRef = useRef<ReturnType<typeof createTrpgRuntime>["kernel"] | null>(null);
   const [view, setView] = useState<TrpgView | null>(null);
   const [attribute, setAttribute] = useState<TrpgAttribute>("mind");
@@ -22,6 +30,7 @@ export function TrpgPanel() {
   const [label, setLabel] = useState("판정");
   const [item, setItem] = useState("");
   const [scene, setScene] = useState("");
+  const [showCampaign, setShowCampaign] = useState(false);
 
   const publish = useCallback(() => {
     const kernel = kernelRef.current;
@@ -62,10 +71,30 @@ export function TrpgPanel() {
             kit.trpg · {view.status} · scene {view.scene}
           </p>
         </div>
-        <button type="button" className="toolbar-button primary" onClick={newSession}>
-          새 세션
-        </button>
+        <div className="tcg-head-actions">
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={() => setShowCampaign((open) => !open)}
+          >
+            캠페인 편집
+          </button>
+          <button type="button" className="toolbar-button primary" onClick={newSession}>
+            새 세션
+          </button>
+        </div>
       </div>
+
+      {showCampaign && (
+        <TrpgCampaignEditor
+          project={project}
+          onUpdate={onUpdate}
+          onUseScene={(name) => {
+            setScene(name);
+            dispatch("trpg.setScene", { scene: name });
+          }}
+        />
+      )}
 
       <div className="sheet-grid">
         <section className="sheet-card">

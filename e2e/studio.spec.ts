@@ -87,3 +87,22 @@ test.describe("TCG card editor", () => {
     });
   });
 });
+
+test.describe("TRPG campaign", () => {
+  test("adds a campaign scene", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("tab", { name: "TRPG", exact: true }).click();
+    await page.getByRole("button", { name: "캠페인 편집" }).click();
+
+    const scenes = page.locator(".campaign-column").first();
+    const before = await scenes.locator(".campaign-card").count();
+    await page.getByRole("button", { name: "새 장면", exact: true }).click();
+    await expect(scenes.locator(".campaign-card")).toHaveCount(before + 1);
+
+    const name = scenes.locator(".campaign-card input").last();
+    await name.fill("폐허의 탑");
+    await name.blur();
+    await expect(name).toHaveValue("폐허의 탑");
+  });
+});

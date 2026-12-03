@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
+import { confirmAction } from "../lib/dialogs";
 import { checkForUpdates, installUpdate, type UpdateInfo } from "../lib/updates";
 
 type Status = "idle" | "checking" | "installing";
@@ -31,7 +32,7 @@ export function UpdateButton() {
 
   const install = async () => {
     if (!update) return;
-    if (!window.confirm(`v${update.version} 업데이트를 설치하고 다시 시작할까요?`)) {
+    if (!(await confirmAction(`v${update.version} 업데이트를 설치하고 다시 시작할까요?`))) {
       return;
     }
     setStatus("installing");

@@ -7,6 +7,7 @@ import {
 } from "@aigm/kit-tcg";
 import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CardArt } from "../components/CardArt";
 import { TcgCardEditor } from "./TcgCardEditor";
 
 type Target = "hero" | { instanceId: string };
@@ -19,9 +20,11 @@ const STATUS_LABEL: Record<TcgView["status"], string> = {
 
 export function TcgPanel({
   project,
+  root,
   onUpdate,
 }: {
   project: Project;
+  root: string;
   onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
 }) {
   const kernelRef = useRef<ReturnType<typeof createTcgRuntime>["kernel"] | null>(null);
@@ -45,6 +48,18 @@ export function TcgPanel({
   useEffect(() => {
     definitionsRef.current = definitions;
   }, [definitions]);
+
+  const assetById = useMemo(
+    () => new Map(project.assets.map((asset) => [asset.id, asset])),
+    [project.assets],
+  );
+  const artPath = useCallback(
+    (defId: string) => {
+      const artId = definitions[defId]?.artAssetId;
+      return artId ? assetById.get(artId)?.logicalPath : null;
+    },
+    [definitions, assetById],
+  );
 
   const publish = useCallback(() => {
     const kernel = kernelRef.current;
@@ -196,6 +211,11 @@ export function TcgPanel({
                         }
                       }}
                     >
+                      <CardArt
+                        root={root}
+                        logicalPath={artPath(card.defId)}
+                        className="card-art-board"
+                      />
                       <span className="tcg-card-cost">{card.cost}</span>
                       <span className="tcg-card-name">{card.name}</span>
                       <span className="tcg-card-stats">
@@ -218,6 +238,11 @@ export function TcgPanel({
         <div className="tcg-hand-cards">
           {view.activeHand.map((card, index) => (
             <div key={card.instanceId} className="tcg-hand-card">
+              <CardArt
+                root={root}
+                logicalPath={artPath(card.defId)}
+                className="card-art-hand"
+              />
               <div className="tcg-hand-card-head">
                 <strong>{card.name}</strong>
                 <span>{card.cost}</span>
@@ -275,6 +300,8 @@ export function TcgPanel({
           project={project}
           definitions={definitions}
           deck={deck}
+          root={root}
+          assets={project.assets}
           onUpdate={onUpdate}
         />
       )}

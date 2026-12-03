@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { exportDiagnostics, logDiagnostic } from "../lib/diagnostics";
+import { showMessage } from "../lib/dialogs";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -25,12 +26,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   private saveBundle = async (): Promise<void> => {
     try {
       const path = await exportDiagnostics();
-      if (path) window.alert(`진단 번들을 저장했습니다.\n${path}`);
+      if (path) await showMessage(`진단 번들을 저장했습니다.\n${path}`);
     } catch (error) {
-      window.alert(
+      await showMessage(
         `진단 번들을 저장하지 못했습니다.\n${
           error instanceof Error ? error.message : String(error)
         }`,
+        "진단 번들",
       );
     }
   };

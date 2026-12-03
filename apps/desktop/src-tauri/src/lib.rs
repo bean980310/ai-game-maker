@@ -1,4 +1,5 @@
 mod archive;
+mod backups;
 mod diagnostics;
 mod export;
 mod generation;
@@ -84,6 +85,8 @@ pub fn run() {
             projects::project_delete_dir,
             archive::project_export_archive,
             archive::project_import_archive,
+            backups::project_list_backups,
+            backups::project_restore_backup,
             projects::recent_list,
             projects::recent_touch,
             projects::recent_remove,

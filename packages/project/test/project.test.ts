@@ -35,7 +35,7 @@ describe("project files", () => {
   it("creates a blank project with a safe id", () => {
     const blank = createBlankProject("별빛 우주선", NOW);
     expect(blank.meta.name).toBe("별빛 우주선");
-    expect(blank.meta.id).toMatch(/^project-[a-z0-9]+$/);
+    expect(blank.meta.id).toMatch(/^project-[a-z0-9-]+$/);
     expect(blank.entities).toEqual([]);
     expect(blank.flows).toEqual([]);
     const english = createBlankProject("My Game", NOW);

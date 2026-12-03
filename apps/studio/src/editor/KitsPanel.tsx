@@ -14,9 +14,11 @@ const KIT_TABS: { id: KitTab; label: string }[] = [
 
 export function KitsPanel({
   project,
+  root,
   onUpdate,
 }: {
   project: Project;
+  root: string;
   onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
 }) {
   const [tab, setTab] = useState<KitTab>("tcg");
@@ -37,8 +39,8 @@ export function KitsPanel({
           </button>
         ))}
       </div>
-      {tab === "tcg" && <TcgPanel project={project} onUpdate={onUpdate} />}
-      {tab === "trpg" && <TrpgPanel />}
+      {tab === "tcg" && <TcgPanel project={project} root={root} onUpdate={onUpdate} />}
+      {tab === "trpg" && <TrpgPanel project={project} onUpdate={onUpdate} />}
       {tab === "rpg" && <RpgPanel />}
     </div>
   );

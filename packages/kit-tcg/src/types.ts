@@ -8,6 +8,7 @@ export interface CardDefinition {
   attack: number;
   health: number;
   text: string;
+  artAssetId?: string | null;
 }
 
 export interface CardInstance {

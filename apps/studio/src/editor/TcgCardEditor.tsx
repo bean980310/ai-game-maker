@@ -1,6 +1,8 @@
 import { STARTER_CARDS, TCG_CARD_COMPONENT, type CardDefinition } from "@aigm/kit-tcg";
-import type { Project } from "@aigm/schema";
+import type { Asset, Project } from "@aigm/schema";
 import { useCallback } from "react";
+import { CardArt } from "../components/CardArt";
+import { confirmAction } from "../lib/dialogs";
 
 function nextCardId(project: Project): string {
   let index = 1;
@@ -18,11 +20,15 @@ export function TcgCardEditor({
   project,
   definitions,
   deck,
+  root,
+  assets,
   onUpdate,
 }: {
   project: Project;
   definitions: Record<string, CardDefinition>;
   deck: string[];
+  root: string;
+  assets: Asset[];
   onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
 }) {
   const upsert = useCallback(
@@ -36,6 +42,7 @@ export function TcgCardEditor({
           attack: definition.attack,
           health: definition.health,
           text: definition.text,
+          artAssetId: definition.artAssetId ?? null,
         };
         if (existing) {
           existing.name = definition.name;
@@ -66,10 +73,10 @@ export function TcgCardEditor({
     });
   };
 
-  const removeCard = (definition: CardDefinition) => {
+  const removeCard = async (definition: CardDefinition) => {
     if (!isCustomCard(project, definition.id)) return;
     const builtIn = STARTER_CARDS[definition.id] !== undefined;
-    if (!builtIn && !window.confirm(`"${definition.name}" 카드를 삭제할까요?`)) {
+    if (!builtIn && !(await confirmAction(`"${definition.name}" 카드를 삭제할까요?`))) {
       return;
     }
     onUpdate((draft) => {
@@ -98,6 +105,9 @@ export function TcgCardEditor({
       }
     }, `tcg-deck:${id}`);
   };
+
+  const imageAssets = assets.filter((asset) => asset.kind === "image");
+  const assetById = new Map(assets.map((asset) => [asset.id, asset]));
 
   const cards = Object.values(definitions).sort(
     (left, right) => left.cost - right.cost || left.name.localeCompare(right.name),
@@ -206,6 +216,34 @@ export function TcgCardEditor({
                   placeholder="카드 설명"
                   onChange={(event) => upsert({ ...definition, text: event.target.value })}
                 />
+                <div className="card-art-row">
+                  <CardArt
+                    root={root}
+                    logicalPath={
+                      definition.artAssetId
+                        ? assetById.get(definition.artAssetId)?.logicalPath
+                        : null
+                    }
+                    className="card-art-thumb"
+                  />
+                  <select
+                    className="select-input"
+                    value={definition.artAssetId ?? ""}
+                    onChange={(event) =>
+                      upsert({
+                        ...definition,
+                        artAssetId: event.target.value || null,
+                      })
+                    }
+                  >
+                    <option value="">아트 없음</option>
+                    {imageAssets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {asset.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <div className="card-editor-actions">
                 <span className="tag">{builtIn ? "기본" : "커스텀"}</span>
@@ -231,7 +269,7 @@ export function TcgCardEditor({
                   <button
                     type="button"
                     className="ghost-button"
-                    onClick={() => removeCard(definition)}
+                    onClick={() => void removeCard(definition)}
                   >
                     {builtIn ? "기본값" : "삭제"}
                   </button>

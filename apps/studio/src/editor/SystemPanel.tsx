@@ -444,9 +444,9 @@ export function SystemPanel({
             <DetailRow label="rng" value="mulberry32 (seeded)" />
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
-            <DetailRow label="tests" value="13 kernel · 28 project" />
+            <DetailRow label="tests" value="13 kernel · 34 project" />
             <DetailRow label="kit" value="vn 10 · tcg 15" />
-            <DetailRow label="kits" value="trpg 6 · rpg 7" />
+            <DetailRow label="kits" value="trpg 8 · rpg 7" />
           </div>
         </article>
       </section>

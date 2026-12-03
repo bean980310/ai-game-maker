@@ -5,9 +5,10 @@ import {
   addEntity,
   addFlow,
   addLineNode,
-  createBlankProject,
   createDemoProject,
+  createProjectFromTemplate,
   deleteNode,
+  duplicateProjectDocument,
 } from "@aigm/project";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -19,6 +20,7 @@ import {
   importProjectArchive,
 } from "../lib/archive";
 import { appVersion } from "../lib/appInfo";
+import { listProjectBackups, restoreProjectBackup, type ProjectBackup } from "../lib/backups";
 import { logDiagnostic } from "../lib/diagnostics";
 import { createProjectStore, type ProjectMode } from "../lib/projectFs";
 import {
@@ -472,15 +474,24 @@ export function useProjectEditor() {
   }, [openRoot]);
 
   const createProject = useCallback(
-    async (name: string) => {
+    async (name: string, templateId = "blank-vn") => {
       if (!isTauri()) {
         throw new Error("프로젝트 생성은 데스크탑 앱에서만 가능합니다.");
       }
       const root = await createProjectDir(name);
-      const store = createProjectStore("tauri");
-      const project = createBlankProject(name);
-      project.meta.appVersion = await appVersion();
-      await store.save(root, project);
+      try {
+        const store = createProjectStore("tauri");
+        const project = createProjectFromTemplate(
+          templateId,
+          name,
+          new Date().toISOString(),
+          await appVersion(),
+        );
+        await store.save(root, project);
+      } catch (error) {
+        await deleteProjectDir(root).catch(() => {});
+        throw error;
+      }
       await openRoot(root);
     },
     [openRoot],
@@ -581,6 +592,73 @@ export function useProjectEditor() {
     }
   }, [openRoot]);
 
+  const listBackups = useCallback(async (): Promise<ProjectBackup[]> => {
+    const current = stateRef.current;
+    if (current.mode !== "tauri" || !current.root) return [];
+    return listProjectBackups(current.root);
+  }, []);
+
+  const restoreBackup = useCallback(
+    async (id: string) => {
+      const current = stateRef.current;
+      const store = storeRef.current;
+      if (!current.project || current.mode !== "tauri" || !store) {
+        throw new Error("백업 복원은 데스크탑 앱에서만 가능합니다.");
+      }
+      if (current.dirty) {
+        const saved = await save();
+        if (!saved) throw new Error("현재 프로젝트를 저장하지 못했습니다.");
+      }
+      await restoreProjectBackup(current.root, id);
+      const project = await store.load(current.root);
+      project.meta.appVersion = await appVersion();
+      const recent = await touchRecentProject(current.root, project.meta.name).catch(
+        () => stateRef.current.recent,
+      );
+      dispatch({
+        type: "load",
+        project,
+        root: current.root,
+        mode: "tauri",
+        recent,
+      });
+      setSaveError(null);
+    },
+    [save],
+  );
+
+  const duplicateProject = useCallback(
+    async (name?: string) => {
+      const current = stateRef.current;
+      if (!current.project || current.mode !== "tauri") {
+        throw new Error("프로젝트 복제는 데스크탑 앱에서만 가능합니다.");
+      }
+      if (current.dirty) {
+        const saved = await save();
+        if (!saved) throw new Error("현재 프로젝트를 저장하지 못했습니다.");
+      }
+      const suggested = `${current.project.meta.name} 복사본`;
+      const finalName = name?.trim() || suggested;
+      const now = new Date().toISOString();
+      const root = await createProjectDir(finalName);
+      try {
+        const clone = duplicateProjectDocument(
+          current.project,
+          finalName,
+          now,
+          await appVersion(),
+        );
+        await copyProjectAssets(current.root, root);
+        await createProjectStore("tauri").save(root, clone);
+      } catch (error) {
+        await deleteProjectDir(root).catch(() => {});
+        throw error;
+      }
+      await openRoot(root);
+    },
+    [save, openRoot],
+  );
+
   const closeProject = useCallback(async () => {
     const current = stateRef.current;
     if (current.status === "ready" && current.dirty) {
@@ -652,6 +730,9 @@ export function useProjectEditor() {
     closeProject,
     exportArchive,
     importProject,
+    duplicateProject,
+    listBackups,
+    restoreBackup,
     select: useCallback((selection: Selection) => dispatch({ type: "select", selection }), []),
     setView: useCallback((view: EditorView) => dispatch({ type: "view", view }), []),
     undo: useCallback(() => dispatch({ type: "undo" }), []),

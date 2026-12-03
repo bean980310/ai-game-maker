@@ -10,6 +10,8 @@ import { ProjectTree } from "./ProjectTree";
 import { StoryPanel } from "./StoryPanel";
 import { SystemPanel } from "./SystemPanel";
 import { KitsPanel } from "./KitsPanel";
+import { BackupDialog } from "./BackupDialog";
+import { DuplicateDialog } from "./DuplicateDialog";
 import { ProjectMenu } from "./ProjectMenu";
 import { UpdateButton } from "./UpdateButton";
 import { WelcomeScreen } from "./WelcomeScreen";
@@ -66,6 +68,8 @@ export function EditorShell() {
   const { state } = editor;
   const [previewToken, setPreviewToken] = useState(0);
   const [exportState, setExportState] = useState<ExportState | null>(null);
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
 
   const { save, undo, redo } = editor;
 
@@ -178,6 +182,8 @@ export function EditorShell() {
           onNew={editor.closeProject}
           onOpen={editor.openProject}
           onImport={editor.importProject}
+          onDuplicate={() => setDuplicateOpen(true)}
+          onBackups={() => setBackupsOpen(true)}
           onSaveAs={editor.saveAs}
           onExport={async () => {
             await editor.exportArchive();
@@ -274,7 +280,9 @@ export function EditorShell() {
             <AiStoryPanel project={project} onApply={handleApplyScript} />
           )}
 
-          {state.view === "kits" && <KitsPanel project={project} onUpdate={editor.update} />}
+          {state.view === "kits" && (
+            <KitsPanel project={project} root={state.root} onUpdate={editor.update} />
+          )}
 
           {state.view === "system" && (
             <SystemPanel projectRoot={state.root} assetCount={project.assets.length} />
@@ -385,6 +393,20 @@ export function EditorShell() {
           </div>
         </div>
       )}
+
+      <BackupDialog
+        open={backupsOpen}
+        onClose={() => setBackupsOpen(false)}
+        onList={editor.listBackups}
+        onRestore={editor.restoreBackup}
+      />
+
+      <DuplicateDialog
+        open={duplicateOpen}
+        defaultName={`${project.meta.name} 복사본`}
+        onClose={() => setDuplicateOpen(false)}
+        onDuplicate={editor.duplicateProject}
+      />
     </div>
   );
 }

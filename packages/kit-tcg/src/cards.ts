@@ -78,6 +78,10 @@ export function readCardDefinition(source: TcgCardSource): CardDefinition {
     attack: boundedInt(data["attack"], 0, 20, 1),
     health: boundedInt(data["health"], 1, 30, 1),
     text: typeof data["text"] === "string" ? data["text"].slice(0, 200) : "",
+    artAssetId:
+      typeof data["artAssetId"] === "string" && data["artAssetId"].trim()
+        ? data["artAssetId"]
+        : null,
   };
 }
 
