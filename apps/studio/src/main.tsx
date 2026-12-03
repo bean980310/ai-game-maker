@@ -1,7 +1,10 @@
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { logDiagnostic } from "./lib/diagnostics";
+import { applyPreferences, loadPreferences } from "./lib/preferences";
 import "./styles.css";
+
+applyPreferences(loadPreferences());
 
 window.addEventListener("error", (event) => {
   logDiagnostic(

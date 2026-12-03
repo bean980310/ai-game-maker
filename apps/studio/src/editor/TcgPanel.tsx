@@ -3,6 +3,8 @@ import {
   createTcgRuntime,
   getTcgResource,
   selectTcgView,
+  simulateTcgGames,
+  type TcgSimulationResult,
   type TcgView,
 } from "@aigm/kit-tcg";
 import type { Project } from "@aigm/schema";
@@ -33,6 +35,10 @@ export function TcgPanel({
   const [autoOpponent, setAutoOpponent] = useState(true);
   const [showDeck, setShowDeck] = useState(false);
   const [showCards, setShowCards] = useState(false);
+  const [showSimulation, setShowSimulation] = useState(false);
+  const [simGames, setSimGames] = useState(200);
+  const [simBusy, setSimBusy] = useState(false);
+  const [simReport, setSimReport] = useState<TcgSimulationResult | null>(null);
 
   const deck = project.settings.kits.tcg.playerDeck;
   const deckRef = useRef(deck);
@@ -120,6 +126,24 @@ export function TcgPanel({
     publish();
   };
 
+  const runSimulation = () => {
+    setSimBusy(true);
+    setTimeout(() => {
+      try {
+        setSimReport(
+          simulateTcgGames({
+            games: simGames,
+            seed: 20260101,
+            playerDeck: deckRef.current,
+            definitions: definitionsRef.current,
+          }),
+        );
+      } finally {
+        setSimBusy(false);
+      }
+    }, 20);
+  };
+
   const toggleAi = (enabled: boolean) => {
     setAutoOpponent(enabled);
     startGame(enabled);
@@ -164,6 +188,13 @@ export function TcgPanel({
             onClick={() => setShowCards((open) => !open)}
           >
             카드 편집 ({Object.keys(definitions).length})
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={() => setShowSimulation((open) => !open)}
+          >
+            밸런스
           </button>
           <button
             type="button"
@@ -294,6 +325,85 @@ export function TcgPanel({
           턴 종료
         </button>
       </div>
+
+      {showSimulation && (
+        <section className="sim-panel">
+          <div className="deck-editor-head">
+            <h4>
+              밸런스 시뮬레이션 <span className="count">greedy AI vs AI</span>
+            </h4>
+            <div className="campaign-add">
+              <select
+                className="select-input"
+                value={simGames}
+                onChange={(event) => setSimGames(Number(event.target.value))}
+              >
+                <option value={100}>100 games</option>
+                <option value={200}>200 games</option>
+                <option value={500}>500 games</option>
+              </select>
+              <button
+                type="button"
+                className="toolbar-button primary"
+                disabled={simBusy}
+                onClick={runSimulation}
+              >
+                {simBusy ? "계산 중…" : "실행"}
+              </button>
+            </div>
+          </div>
+
+          {simReport ? (
+            <>
+              <div className="sim-stats">
+                <span>
+                  <strong>
+                    {((simReport.playerWins / simReport.games) * 100).toFixed(1)}%
+                  </strong>
+                  플레이어 승
+                </span>
+                <span>
+                  <strong>
+                    {((simReport.opponentWins / simReport.games) * 100).toFixed(1)}%
+                  </strong>
+                  상대 승
+                </span>
+                <span>
+                  <strong>{simReport.draws}</strong>
+                  무승부
+                </span>
+                <span>
+                  <strong>{simReport.averageTurns}</strong>
+                  평균 턴
+                </span>
+                <span>
+                  <strong>{simReport.timeouts}</strong>
+                  시간 초과
+                </span>
+              </div>
+              <div className="sim-cards">
+                {Object.entries(simReport.cardPlays)
+                  .sort((left, right) => right[1] - left[1])
+                  .slice(0, 5)
+                  .map(([id, count]) => (
+                    <span key={id}>
+                      {definitions[id]?.name ?? id}
+                      <code>{count}</code>
+                    </span>
+                  ))}
+              </div>
+              <p className="inspector-hint">
+                같은 시드에서 항상 같은 결과가 나옵니다. 실제 밸런스 판단에는 승률 외에 카드별
+                사용률과 평균 턴을 함께 보세요.
+              </p>
+            </>
+          ) : (
+            <p className="card-note">
+              그리디 AI끼리 {simGames}판을 결정론적으로 시뮬레이션합니다.
+            </p>
+          )}
+        </section>
+      )}
 
       {showCards && (
         <TcgCardEditor

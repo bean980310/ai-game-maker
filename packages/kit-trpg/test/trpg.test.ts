@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   createTrpgRuntime,
   getTrpgState,
+  normalizeTrpgSession,
   readTrpgNpc,
   readTrpgScene,
+  readTrpgSession,
+  snapshotTrpgView,
   resolveRoll,
   selectTrpgView,
   type TrpgRuntime,
@@ -138,5 +141,66 @@ describe("trpg campaign helpers", () => {
     const empty = readTrpgNpc({ id: "npc-2", name: "경비" });
     expect(empty.role).toBe("");
     expect(empty.notes).toBe("");
+  });
+});
+
+describe("trpg session snapshots", () => {
+  it("normalizes hostile session data", () => {
+    const session = normalizeTrpgSession({
+      status: "paused",
+      scene: "  동굴  ",
+      character: {
+        name: "  린  ",
+        body: 99,
+        mind: -2,
+        charm: 4,
+        hp: 999,
+        maxHp: 10,
+        inventory: ["횃불", 3, "  밧줄  "],
+        xp: -5,
+      },
+      lastRoll: { attribute: "luck", label: "x" },
+      history: [{ attribute: "mind", die: 20, success: true }],
+      log: ["한 줄", 42],
+    });
+    expect(session).not.toBeNull();
+    expect(session?.status).toBe("playing");
+    expect(session?.scene).toBe("동굴");
+    expect(session?.character.body).toBe(10);
+    expect(session?.character.mind).toBe(0);
+    expect(session?.character.hp).toBe(10);
+    expect(session?.character.inventory).toEqual(["횃불", "밧줄"]);
+    expect(session?.lastRoll).toBeNull();
+    expect(session?.history).toHaveLength(1);
+    expect(session?.log).toEqual(["한 줄"]);
+  });
+
+  it("round-trips a started session into a new runtime", () => {
+    const runtime = started(11);
+    dispatch(runtime, "trpg.setScene", { scene: "폐허" });
+    dispatch(runtime, "trpg.rollCheck", { attribute: "mind", dc: 5, label: "관찰" });
+    const view = selectTrpgView(runtime.kernel.state);
+    const snapshot = snapshotTrpgView(view);
+
+    const restored = createTrpgRuntime({ seed: 99, session: snapshot });
+    const state = getTrpgState(restored.kernel.state);
+    expect(state.status).toBe("playing");
+    expect(state.scene).toBe("폐허");
+    expect(state.character.name).toBe(view.character.name);
+    expect(state.history).toHaveLength(1);
+    expect(state.log).toEqual(view.log);
+  });
+
+  it("reads sessions from entities", () => {
+    const session = readTrpgSession({
+      id: "session-1",
+      name: "저장",
+      components: {
+        "trpg.session": { scene: "숲", character: { name: "린" } },
+      },
+    });
+    expect(session?.scene).toBe("숲");
+    expect(session?.character.name).toBe("린");
+    expect(readTrpgSession({ id: "x", name: "x" })).toBeNull();
   });
 });

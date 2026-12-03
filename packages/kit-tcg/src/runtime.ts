@@ -267,14 +267,14 @@ export function createTcgReducers(): Record<string, Reducer> {
  * ready unit (preferring an enemy unit), and otherwise ends the turn. One
  * action per tick keeps the loop observable and deterministic.
  */
-export function createTcgAiSystem(): System {
+export function createTcgAiSystem(playerId = "p2"): System {
   return (_events, ctx) => {
     const resource = getTcgResource(ctx.world);
     const match = resource.match;
-    if (match.status !== "playing" || match.activePlayer !== "p2") return;
+    if (match.status !== "playing" || match.activePlayer !== playerId) return;
 
-    const ai = match.players["p2"];
-    const human = match.players["p1"];
+    const ai = match.players[playerId];
+    const human = Object.values(match.players).find((player) => player.id !== playerId);
     if (!ai || !human) return;
 
     const playable = ai.hand.findIndex((card) => {
@@ -313,13 +313,16 @@ export function createTcgRuntime(
   options: {
     seed?: number;
     autoOpponent?: boolean;
+    autoPlayer?: boolean;
     playerDeck?: string[];
     opponentDeck?: string[];
     definitions?: Record<string, CardDefinition>;
   } = {},
 ): TcgRuntime {
   const reducers = createTcgReducers();
-  const systems = options.autoOpponent ? [createTcgAiSystem()] : [];
+  const systems: System[] = [];
+  if (options.autoOpponent) systems.push(createTcgAiSystem("p2"));
+  if (options.autoPlayer) systems.push(createTcgAiSystem("p1"));
   const kernel = Kernel.create({
     seed: options.seed ?? 1,
     resources: createTcgResources(options.definitions ?? STARTER_CARDS, {

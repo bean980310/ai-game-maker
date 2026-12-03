@@ -1,11 +1,16 @@
 import {
+  TRPG_SESSION_COMPONENT,
   createTrpgRuntime,
+  readTrpgSession,
   selectTrpgView,
+  snapshotTrpgView,
   type TrpgAttribute,
+  type TrpgSessionSnapshot,
   type TrpgView,
 } from "@aigm/kit-trpg";
 import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { confirmAction } from "../lib/dialogs";
 import { TrpgCampaignEditor } from "./TrpgCampaignEditor";
 
 const ATTRIBUTE_LABEL: Record<TrpgAttribute, string> = {
@@ -31,6 +36,7 @@ export function TrpgPanel({
   const [item, setItem] = useState("");
   const [scene, setScene] = useState("");
   const [showCampaign, setShowCampaign] = useState(false);
+  const [showSessions, setShowSessions] = useState(false);
 
   const publish = useCallback(() => {
     const kernel = kernelRef.current;
@@ -48,6 +54,62 @@ export function TrpgPanel({
   useEffect(() => {
     newSession();
   }, [newSession]);
+
+  const sessions = project.entities
+    .filter((entity) => entity.kind === "trpg.session")
+    .map((entity) => ({
+      entity,
+      snapshot: readTrpgSession(entity),
+    }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        entity: (typeof project.entities)[number];
+        snapshot: TrpgSessionSnapshot;
+      } => entry.snapshot !== null,
+    );
+
+  const saveSession = () => {
+    if (!view) return;
+    const stamp = new Date().toLocaleString("ko-KR");
+    const snapshot = snapshotTrpgView(view);
+    onUpdate((draft) => {
+      let index = 1;
+      while (draft.entities.some((entity) => entity.id === `session-${index}`)) {
+        index += 1;
+      }
+      draft.entities.push({
+        id: `session-${index}`,
+        kind: "trpg.session",
+        name: `세션 ${stamp}`,
+        tags: [],
+        components: { [TRPG_SESSION_COMPONENT]: snapshot },
+      });
+    }, "trpg:session:save");
+    setShowSessions(true);
+  };
+
+  const loadSession = useCallback(
+    (snapshot: TrpgSessionSnapshot) => {
+      const { kernel } = createTrpgRuntime({
+        seed: Math.floor(Math.random() * 1_000_000),
+        session: snapshot,
+      });
+      kernelRef.current = kernel;
+      setScene(snapshot.scene);
+      publish();
+      setShowSessions(false);
+    },
+    [publish],
+  );
+
+  const deleteSession = async (id: string, name: string) => {
+    if (!(await confirmAction(`"${name}" 저장 세션을 삭제할까요?`))) return;
+    onUpdate((draft) => {
+      draft.entities = draft.entities.filter((entity) => entity.id !== id);
+    }, `trpg:${id}:delete`);
+  };
 
   const dispatch = (type: string, payload?: unknown) => {
     const kernel = kernelRef.current;
@@ -79,11 +141,71 @@ export function TrpgPanel({
           >
             캠페인 편집
           </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={saveSession}
+            disabled={!view}
+          >
+            세션 저장
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={() => setShowSessions((open) => !open)}
+          >
+            불러오기 ({sessions.length})
+          </button>
           <button type="button" className="toolbar-button primary" onClick={newSession}>
             새 세션
           </button>
         </div>
       </div>
+
+      {showSessions && (
+        <section className="session-list">
+          <div className="deck-editor-head">
+            <h4>
+              저장된 세션 <span className="count">{sessions.length}</span>
+            </h4>
+          </div>
+          {sessions.length === 0 ? (
+            <p className="card-note">
+              `세션 저장`으로 현재 캐릭터/장면/판정 기록을 프로젝트에 저장하세요.
+            </p>
+          ) : (
+            <ul>
+              {sessions.map(({ entity, snapshot }) => (
+                <li key={entity.id}>
+                  <div>
+                    <strong>{entity.name}</strong>
+                    <span>
+                      {snapshot.status} · {snapshot.scene} · HP {snapshot.character.hp}/
+                      {snapshot.character.maxHp}
+                    </span>
+                  </div>
+                  <div className="session-actions">
+                    <button
+                      type="button"
+                      className="toolbar-button"
+                      onClick={() => loadSession(snapshot)}
+                    >
+                      불러오기
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => void deleteSession(entity.id, entity.name)}
+                    >
+                      삭제
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {showCampaign && (
         <TrpgCampaignEditor

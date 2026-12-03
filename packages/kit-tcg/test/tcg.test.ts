@@ -8,6 +8,7 @@ import {
   getTcgResource,
   readCardDefinition,
   selectTcgView,
+  simulateTcgGames,
   type CardInstance,
   type TcgRuntime,
 } from "../src";
@@ -291,5 +292,38 @@ describe("card definitions", () => {
     expect(resource.decks.playerDeck).toEqual(Array.from({ length: 10 }, () => "boss"));
     const view = selectTcgView(runtime.kernel.state);
     expect(view.players.every((player) => player.handCount === 4)).toBe(true);
+  });
+});
+
+describe("balance simulation", () => {
+  it("is deterministic and accounts for every game", () => {
+    const first = simulateTcgGames({ games: 12, seed: 7 });
+    const second = simulateTcgGames({ games: 12, seed: 7 });
+    expect(first).toEqual(second);
+    expect(first.games).toBe(12);
+    expect(first.playerWins + first.opponentWins + first.draws).toBe(12);
+    expect(first.averageTurns).toBeGreaterThan(0);
+    expect(Object.keys(first.cardPlays).length).toBeGreaterThan(0);
+  });
+
+  it("supports custom decks and definitions", () => {
+    const definitions = collectCardDefinitions([
+      {
+        id: "rock",
+        name: "바위",
+        components: {
+          "tcg.card": { cost: 1, attack: 0, health: 9, text: "" },
+        },
+      },
+    ]);
+    const report = simulateTcgGames({
+      games: 3,
+      seed: 2,
+      definitions,
+      playerDeck: Array.from({ length: 10 }, () => "rock"),
+      opponentDeck: Array.from({ length: 10 }, () => "rock"),
+    });
+    expect(report.games).toBe(3);
+    expect(report.cardPlays["rock"]).toBeGreaterThan(0);
   });
 });

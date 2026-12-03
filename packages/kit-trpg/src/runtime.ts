@@ -4,6 +4,7 @@ import {
   type TrpgAttribute,
   type TrpgCharacter,
   type TrpgRoll,
+  type TrpgSessionSnapshot,
   type TrpgState,
 } from "./types";
 
@@ -46,8 +47,10 @@ export function createTrpgState(): TrpgState {
   };
 }
 
-export function createTrpgResources(): Record<string, unknown> {
-  return { [TRPG_RESOURCE]: createTrpgState() };
+export function createTrpgResources(session?: TrpgSessionSnapshot): Record<string, unknown> {
+  return {
+    [TRPG_RESOURCE]: session ? structuredClone(session) : createTrpgState(),
+  };
 }
 
 export function resolveRoll(
@@ -179,11 +182,13 @@ export interface TrpgRuntime {
   reducers: Record<string, Reducer>;
 }
 
-export function createTrpgRuntime(options: { seed?: number } = {}): TrpgRuntime {
+export function createTrpgRuntime(
+  options: { seed?: number; session?: TrpgSessionSnapshot } = {},
+): TrpgRuntime {
   const reducers = createTrpgReducers();
   const kernel = Kernel.create({
     seed: options.seed ?? 1,
-    resources: createTrpgResources(),
+    resources: createTrpgResources(options.session),
     reducers,
   });
   return { kernel, reducers };

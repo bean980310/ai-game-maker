@@ -13,6 +13,7 @@ import { KitsPanel } from "./KitsPanel";
 import { BackupDialog } from "./BackupDialog";
 import { DuplicateDialog } from "./DuplicateDialog";
 import { ProjectMenu } from "./ProjectMenu";
+import { ProjectSearch } from "./ProjectSearch";
 import { UpdateButton } from "./UpdateButton";
 import { WelcomeScreen } from "./WelcomeScreen";
 import { useProjectEditor, type EditorView, type Selection } from "./useProjectEditor";
@@ -70,6 +71,7 @@ export function EditorShell() {
   const [exportState, setExportState] = useState<ExportState | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const { save, undo, redo } = editor;
 
@@ -80,6 +82,9 @@ export function EditorShell() {
       if (key === "s") {
         event.preventDefault();
         void save();
+      } else if (key === "k") {
+        event.preventDefault();
+        setSearchOpen((open) => !open);
       } else if (key === "z") {
         event.preventDefault();
         if (event.shiftKey) redo();
@@ -205,6 +210,14 @@ export function EditorShell() {
         </nav>
 
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="toolbar-button"
+            title="프로젝트 검색 (⌘K)"
+            onClick={() => setSearchOpen(true)}
+          >
+            검색
+          </button>
           <UpdateButton />
           <button
             type="button"
@@ -399,6 +412,13 @@ export function EditorShell() {
         onClose={() => setBackupsOpen(false)}
         onList={editor.listBackups}
         onRestore={editor.restoreBackup}
+      />
+
+      <ProjectSearch
+        open={searchOpen}
+        project={project}
+        onSelect={handleSelect}
+        onClose={() => setSearchOpen(false)}
       />
 
       <DuplicateDialog

@@ -106,3 +106,59 @@ test.describe("TRPG campaign", () => {
     await expect(name).toHaveValue("폐허의 탑");
   });
 });
+
+test.describe("project search", () => {
+  test("finds and opens an entity", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "검색", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "프로젝트 검색" })).toBeVisible();
+    await page.getByPlaceholder("엔티티, 플로우, 에셋 검색…").fill("리나");
+    const result = page.locator(".search-result").filter({ hasText: "리나" }).first();
+    await expect(result).toBeVisible();
+    await result.click();
+    await expect(page.locator(".inspector")).toContainText("리나");
+  });
+});
+
+test.describe("TCG balance simulation", () => {
+  test("runs a deterministic report", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("button", { name: "밸런스", exact: true }).click();
+    await page.getByRole("button", { name: "실행", exact: true }).click();
+    await expect(page.locator(".sim-stats")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(".sim-stats")).toContainText("평균 턴");
+  });
+});
+
+test.describe("TRPG sessions", () => {
+  test("saves and lists a session", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("tab", { name: "TRPG", exact: true }).click();
+    await page.getByRole("button", { name: "세션 저장", exact: true }).click();
+    const list = page.locator(".session-list");
+    await expect(list).toBeVisible();
+    await expect(list.locator("li")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: /불러오기 \(1\)/ })).toBeVisible();
+    await list.getByRole("button", { name: "불러오기", exact: true }).click();
+    await expect(list).toHaveCount(0);
+  });
+});
+
+test.describe("preferences", () => {
+  test("applies and persists accent and motion", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "시스템", exact: true }).click();
+
+    await page.getByLabel("강조 색").selectOption("blue");
+    await expect(page.locator("html")).toHaveAttribute("data-accent", "blue");
+
+    await page.getByLabel("모션 줄이기").check();
+    await expect(page.locator("html")).toHaveAttribute("data-reduce-motion", "true");
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-accent", "blue");
+    await expect(page.locator("html")).toHaveAttribute("data-reduce-motion", "true");
+  });
+});

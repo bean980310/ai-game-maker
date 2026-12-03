@@ -34,6 +34,15 @@ export interface TrpgState {
   log: string[];
 }
 
+export interface TrpgSessionSnapshot {
+  status: TrpgStatus;
+  scene: string;
+  character: TrpgCharacter;
+  lastRoll: TrpgRoll | null;
+  history: TrpgRoll[];
+  log: string[];
+}
+
 export interface TrpgView {
   status: TrpgStatus;
   scene: string;

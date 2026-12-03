@@ -18,6 +18,7 @@ import {
 } from "../lib/jobs";
 import { AssetIntegrityCard } from "./AssetIntegrityCard";
 import { DiagnosticsCard } from "./DiagnosticsCard";
+import { PreferencesCard } from "./PreferencesCard";
 import { GenerationSettingsPanel } from "./GenerationSettingsPanel";
 
 type PingResponse = {
@@ -434,6 +435,8 @@ export function SystemPanel({
 
         <DiagnosticsCard />
 
+        <PreferencesCard />
+
         <article className="card">
           <div className="card-head">
             <StatusDot state="ok" />
@@ -445,8 +448,8 @@ export function SystemPanel({
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 34 project" />
-            <DetailRow label="kit" value="vn 10 · tcg 15" />
-            <DetailRow label="kits" value="trpg 8 · rpg 7" />
+            <DetailRow label="kit" value="vn 10 · tcg 17" />
+            <DetailRow label="kits" value="trpg 11 · rpg 7" />
           </div>
         </article>
       </section>
