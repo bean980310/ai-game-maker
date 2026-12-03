@@ -5,3 +5,4 @@ export * from "./script";
 export * from "./store";
 export * from "./templates";
 export * from "./stats";
+export * from "./search";

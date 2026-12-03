@@ -1,4 +1,8 @@
-import { EXTENSION_API_VERSION, listExtensions } from "@aigm/extensions";
+import {
+  EXTENSION_API_VERSION,
+  listExtensions,
+  validateExtensionRegistry,
+} from "@aigm/extensions";
 import { computeProjectStats } from "@aigm/project";
 import { SCHEMA_VERSION, type Project } from "@aigm/schema";
 import { isTauri, invoke } from "@tauri-apps/api/core";
@@ -272,6 +276,8 @@ function JobsPanel() {
   );
 }
 
+const EXTENSION_VALIDATION = validateExtensionRegistry(listExtensions());
+
 function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
@@ -479,7 +485,12 @@ export function SystemPanel({
           <div className="card-head">
             <span className="dot dot-ok" aria-hidden="true" />
             <h3>Extensions</h3>
-            <span className="tag">API v{EXTENSION_API_VERSION}</span>
+            <span className="tag">
+              API v{EXTENSION_API_VERSION} ·{" "}
+              {EXTENSION_VALIDATION.ok
+                ? `${listExtensions().length}/${listExtensions().length} valid`
+                : "invalid"}
+            </span>
           </div>
           <div className="details">
             {listExtensions().map((extension) => (
@@ -512,9 +523,9 @@ export function SystemPanel({
             <DetailRow label="rng" value="mulberry32 (seeded)" />
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
-            <DetailRow label="tests" value="13 kernel · 36 project" />
+            <DetailRow label="tests" value="13 kernel · 39 project" />
             <DetailRow label="kit" value="vn 10 · tcg 20" />
-            <DetailRow label="kits" value="trpg 11 · rpg 10" />
+            <DetailRow label="kits" value="trpg 11 · rpg 12" />
           </div>
         </article>
       </section>

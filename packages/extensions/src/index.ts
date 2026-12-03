@@ -70,3 +70,5 @@ export function getExtension(id: string): KitExtension | undefined {
 export function extensionForEntityKind(kind: string): KitExtension | undefined {
   return EXTENSIONS.find((extension) => extension.entityKinds.includes(kind));
 }
+
+export * from "./validate";

@@ -5,6 +5,8 @@ import {
   extensionForEntityKind,
   getExtension,
   listExtensions,
+  validateExtensionManifest,
+  validateExtensionRegistry,
 } from "../src";
 
 describe("extension registry", () => {
@@ -26,5 +28,46 @@ describe("extension registry", () => {
     expect(extensionForEntityKind("rpg.session")?.id).toBe("rpg");
     expect(extensionForEntityKind("scene")?.id).toBe("vn");
     expect(extensionForEntityKind("unknown")).toBeUndefined();
+  });
+});
+
+describe("extension manifest validation", () => {
+  it("accepts every built-in manifest", () => {
+    const result = validateExtensionRegistry(EXTENSIONS);
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("accepts a well-formed manifest", () => {
+    const result = validateExtensionManifest({
+      id: "colony",
+      name: "Colony",
+      version: "1.2.3",
+      description: "정착지 건설 킷",
+      genre: "colony",
+      entityKinds: ["building"],
+      componentKeys: ["colony.building"],
+      capabilities: ["build"],
+    });
+    expect(result.ok).toBe(true);
+    expect(result.manifest?.id).toBe("colony");
+  });
+
+  it("rejects malformed ids, versions and component keys", () => {
+    const result = validateExtensionManifest({
+      id: "Bad Id",
+      name: "",
+      version: "one",
+      description: "",
+      genre: "",
+      entityKinds: [],
+      componentKeys: ["notnamespaced"],
+      capabilities: [],
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.length).toBeGreaterThanOrEqual(5);
+    expect(result.errors.join(" ")).toContain("id must match");
+    expect(result.errors.join(" ")).toContain("version must look like");
+    expect(result.errors.join(" ")).toContain("namespaced component key");
   });
 });

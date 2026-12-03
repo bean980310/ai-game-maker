@@ -73,6 +73,11 @@ test.describe("TCG card editor", () => {
     await expect(page.locator(".balance-summary")).toBeVisible();
     await expect(page.locator(".balance-badge")).toHaveCount(4);
 
+    await page.locator(".card-editor-row input[type=checkbox]").first().check();
+    await expect(page.locator(".bulk-bar")).toContainText("1개 선택");
+    await page.locator(".card-editor-row input[type=checkbox]").first().uncheck();
+    await expect(page.locator(".bulk-bar")).toHaveCount(0);
+
     const rows = page.locator(".card-editor-row");
     const before = await rows.count();
     await page.getByRole("button", { name: "새 카드", exact: true }).click();
@@ -120,6 +125,16 @@ test.describe("project search", () => {
     await result.click();
     await expect(page.locator(".inspector")).toContainText("리나");
   });
+
+  test("finds dialogue nodes", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "검색", exact: true }).click();
+    await page.getByPlaceholder("엔티티, 플로우, 에셋 검색…").fill("편지");
+    const dialogue = page.locator(".search-result").filter({ hasText: "대사" }).first();
+    await expect(dialogue).toBeVisible();
+    await dialogue.click();
+    await expect(page.getByRole("dialog", { name: "프로젝트 검색" })).toHaveCount(0);
+  });
 });
 
 test.describe("TCG balance simulation", () => {
@@ -162,6 +177,20 @@ test.describe("preferences", () => {
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-accent", "blue");
     await expect(page.locator("html")).toHaveAttribute("data-reduce-motion", "true");
+  });
+});
+
+test.describe("RPG balance simulation", () => {
+  test("runs a deterministic battle report", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("tab", { name: "RPG", exact: true }).click();
+    await page.getByRole("button", { name: "밸런스", exact: true }).click();
+    await page.getByRole("button", { name: "실행", exact: true }).click();
+    await expect(page.locator(".sim-panel .sim-stats")).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(page.locator(".sim-panel .sim-stats")).toContainText("승률");
   });
 });
 

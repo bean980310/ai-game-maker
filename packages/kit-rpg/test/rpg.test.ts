@@ -6,6 +6,7 @@ import {
   normalizeRpgSession,
   readRpgSession,
   selectRpgView,
+  simulateRpgBattles,
   snapshotRpgView,
   type RpgRuntime,
 } from "../src";
@@ -174,5 +175,32 @@ describe("rpg session snapshots", () => {
     expect(session?.turn).toBe(3);
     expect(session?.player.level).toBe(2);
     expect(readRpgSession({ id: "x", name: "x" })).toBeNull();
+  });
+});
+
+describe("rpg battle simulation", () => {
+  it("is deterministic and accounts for every battle", () => {
+    const first = simulateRpgBattles({ games: 20, seed: 3 });
+    const second = simulateRpgBattles({ games: 20, seed: 3 });
+    expect(first).toEqual(second);
+    expect(first.games).toBe(20);
+    expect(first.wins + first.losses + first.timeouts).toBe(20);
+    expect(first.averageTurns).toBeGreaterThan(0);
+  });
+
+  it("wins against a trivial enemy and loses to an overwhelming one", () => {
+    const easy = simulateRpgBattles({
+      games: 5,
+      seed: 1,
+      enemy: { hp: 1, maxHp: 1, attack: 0, defense: 0, xp: 1 },
+    });
+    expect(easy.wins).toBe(5);
+
+    const hard = simulateRpgBattles({
+      games: 5,
+      seed: 1,
+      enemy: { hp: 9999, maxHp: 9999, attack: 999, defense: 999, xp: 1 },
+    });
+    expect(hard.losses).toBe(5);
   });
 });

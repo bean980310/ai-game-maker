@@ -1,62 +1,15 @@
+import { searchProject, type ProjectSearchResult } from "@aigm/project";
 import type { Project } from "@aigm/schema";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Selection } from "./useProjectEditor";
 
-interface SearchItem {
-  key: string;
-  group: "엔티티" | "플로우" | "에셋";
-  label: string;
-  detail: string;
-  selection: Selection;
-}
-
-function matches(query: string, values: readonly string[]): boolean {
-  if (!query) return true;
-  const haystack = values.join(" ").toLowerCase();
-  return haystack.includes(query);
-}
-
-function collect(project: Project, query: string): SearchItem[] {
-  const items: SearchItem[] = [];
-
-  for (const entity of project.entities) {
-    if (!matches(query, [entity.name, entity.id, entity.kind, ...entity.tags])) {
-      continue;
-    }
-    items.push({
-      key: `entity:${entity.id}`,
-      group: "엔티티",
-      label: entity.name,
-      detail: `${entity.kind} · ${entity.id}`,
-      selection: { kind: "entity", id: entity.id },
-    });
+function toSelection(item: ProjectSearchResult): Selection {
+  if (item.kind === "node") {
+    return { kind: "flow", id: item.id, nodeId: item.nodeId };
   }
-
-  for (const flow of project.flows) {
-    if (!matches(query, [flow.name, flow.id])) continue;
-    items.push({
-      key: `flow:${flow.id}`,
-      group: "플로우",
-      label: flow.name,
-      detail: `${flow.nodes.length} nodes · ${flow.id}`,
-      selection: { kind: "flow", id: flow.id },
-    });
-  }
-
-  for (const asset of project.assets) {
-    if (!matches(query, [asset.id, asset.logicalPath, asset.kind, ...asset.tags])) {
-      continue;
-    }
-    items.push({
-      key: `asset:${asset.id}`,
-      group: "에셋",
-      label: asset.id,
-      detail: `${asset.kind} · ${asset.logicalPath}`,
-      selection: { kind: "asset", id: asset.id },
-    });
-  }
-
-  return items.slice(0, 40);
+  if (item.kind === "flow") return { kind: "flow", id: item.id };
+  if (item.kind === "entity") return { kind: "entity", id: item.id };
+  return { kind: "asset", id: item.id };
 }
 
 export function ProjectSearch({
@@ -82,7 +35,7 @@ export function ProjectSearch({
   }, [open]);
 
   const items = useMemo(
-    () => (open ? collect(project, query.trim().toLowerCase()) : []),
+    () => (open ? searchProject(project, query, 40) : []),
     [open, project, query],
   );
 
@@ -92,9 +45,9 @@ export function ProjectSearch({
 
   if (!open) return null;
 
-  const choose = (item: SearchItem | undefined) => {
+  const choose = (item: ProjectSearchResult | undefined) => {
     if (!item) return;
-    onSelect(item.selection);
+    onSelect(toSelection(item));
     onClose();
   };
 
@@ -128,7 +81,7 @@ export function ProjectSearch({
         <ul className="search-results">
           {items.length === 0 && <li className="card-note">일치하는 항목이 없습니다.</li>}
           {items.map((item, index) => (
-            <li key={item.key}>
+            <li key={`${item.kind}:${item.id}:${item.nodeId ?? ""}`}>
               <button
                 type="button"
                 className={`search-result${index === active ? " active" : ""}`}

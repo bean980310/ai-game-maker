@@ -3,8 +3,10 @@ import {
   createRpgRuntime,
   readRpgSession,
   selectRpgView,
+  simulateRpgBattles,
   snapshotRpgView,
   type RpgSessionSnapshot,
+  type RpgSimulationResult,
   type RpgView,
 } from "@aigm/kit-rpg";
 import type { Project } from "@aigm/schema";
@@ -30,6 +32,9 @@ export function RpgPanel({
   const kernelRef = useRef<ReturnType<typeof createRpgRuntime>["kernel"] | null>(null);
   const [view, setView] = useState<RpgView | null>(null);
   const [showSessions, setShowSessions] = useState(false);
+  const [showSimulation, setShowSimulation] = useState(false);
+  const [simBusy, setSimBusy] = useState(false);
+  const [simReport, setSimReport] = useState<RpgSimulationResult | null>(null);
 
   const publish = useCallback(() => {
     const kernel = kernelRef.current;
@@ -59,6 +64,17 @@ export function RpgPanel({
         snapshot: RpgSessionSnapshot;
       } => entry.snapshot !== null,
     );
+
+  const runSimulation = () => {
+    setSimBusy(true);
+    setTimeout(() => {
+      try {
+        setSimReport(simulateRpgBattles({ games: 200, seed: 20260101 }));
+      } finally {
+        setSimBusy(false);
+      }
+    }, 20);
+  };
 
   const saveSession = () => {
     if (!view) return;
@@ -146,11 +162,76 @@ export function RpgPanel({
           >
             불러오기 ({sessions.length})
           </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={() => setShowSimulation((open) => !open)}
+          >
+            밸런스
+          </button>
           <button type="button" className="toolbar-button primary" onClick={newBattle}>
             새 전투
           </button>
         </div>
       </div>
+
+      {showSimulation && (
+        <section className="sim-panel">
+          <div className="deck-editor-head">
+            <h4>
+              전투 시뮬레이션 <span className="count">200 battles</span>
+            </h4>
+            <button
+              type="button"
+              className="toolbar-button primary"
+              disabled={simBusy}
+              onClick={runSimulation}
+            >
+              {simBusy ? "계산 중…" : "실행"}
+            </button>
+          </div>
+          {simReport ? (
+            <>
+              <div className="sim-stats">
+                <span>
+                  <strong>{((simReport.wins / simReport.games) * 100).toFixed(1)}%</strong>
+                  승률
+                </span>
+                <span>
+                  <strong>{simReport.losses}</strong>
+                  패배
+                </span>
+                <span>
+                  <strong>{simReport.timeouts}</strong>
+                  시간 초과
+                </span>
+                <span>
+                  <strong>{simReport.averageTurns}</strong>
+                  평균 턴
+                </span>
+                <span>
+                  <strong>{simReport.averageHpPercent}%</strong>
+                  승리 시 평균 HP
+                </span>
+                <span>
+                  <strong>
+                    {simReport.skillsUsed}/{simReport.itemsUsed}
+                  </strong>
+                  스킬/아이템
+                </span>
+              </div>
+              <p className="inspector-hint">
+                HP가 40% 이하일 때 물약을, MP가 충분하면 강타를 쓰는 그리디 전략으로 현재 기본
+                적과 싸웁니다. 같은 시드는 항상 같은 결과를 냅니다.
+              </p>
+            </>
+          ) : (
+            <p className="card-note">
+              그리디 AI로 기본 전투 200판을 결정론적으로 시뮬레이션합니다.
+            </p>
+          )}
+        </section>
+      )}
 
       {showSessions && (
         <section className="session-list">

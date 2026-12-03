@@ -3,11 +3,12 @@ import {
   TCG_CARD_COMPONENT,
   assessCard,
   assessCards,
+  readCardDefinition,
   type BalanceVerdict,
   type CardDefinition,
 } from "@aigm/kit-tcg";
 import type { Asset, Project } from "@aigm/schema";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { CardArt } from "../components/CardArt";
 import { confirmAction } from "../lib/dialogs";
 
@@ -38,6 +39,17 @@ export function TcgCardEditor({
   assets: Asset[];
   onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
 }) {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const toggleSelected = (id: string) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const upsert = useCallback(
     (definition: CardDefinition) => {
       onUpdate((draft) => {
@@ -116,6 +128,96 @@ export function TcgCardEditor({
   const imageAssets = assets.filter((asset) => asset.kind === "image");
   const assetById = new Map(assets.map((asset) => [asset.id, asset]));
 
+  const clampValue = (field: "cost" | "attack" | "health", value: number) =>
+    field === "cost"
+      ? Math.max(0, Math.min(10, Math.round(value)))
+      : field === "attack"
+        ? Math.max(0, Math.min(20, Math.round(value)))
+        : Math.max(1, Math.min(30, Math.round(value)));
+
+  const bulkAdjust = (field: "cost" | "attack" | "health", delta: number) => {
+    if (selected.size === 0) return;
+    onUpdate((draft) => {
+      for (const id of selected) {
+        const existing = draft.entities.find(
+          (entity) => entity.id === id && entity.kind === "card",
+        );
+        const current = existing ? readCardDefinition(existing) : definitions[id];
+        if (!current) continue;
+        const components = {
+          cost: field === "cost" ? clampValue("cost", current.cost + delta) : current.cost,
+          attack:
+            field === "attack" ? clampValue("attack", current.attack + delta) : current.attack,
+          health:
+            field === "health" ? clampValue("health", current.health + delta) : current.health,
+          text: current.text,
+          artAssetId: current.artAssetId ?? null,
+        };
+        if (existing) {
+          existing.name = current.name;
+          existing.components[TCG_CARD_COMPONENT] = components;
+        } else {
+          draft.entities.push({
+            id,
+            kind: "card",
+            name: current.name,
+            tags: [],
+            components: { [TCG_CARD_COMPONENT]: components },
+          });
+        }
+      }
+    }, `tcg-bulk:${field}`);
+  };
+
+  const bulkArt = (artAssetId: string | null) => {
+    if (selected.size === 0) return;
+    onUpdate((draft) => {
+      for (const id of selected) {
+        const existing = draft.entities.find(
+          (entity) => entity.id === id && entity.kind === "card",
+        );
+        const current = existing ? readCardDefinition(existing) : definitions[id];
+        if (!current) continue;
+        const components = {
+          cost: current.cost,
+          attack: current.attack,
+          health: current.health,
+          text: current.text,
+          artAssetId,
+        };
+        if (existing) {
+          existing.components[TCG_CARD_COMPONENT] = components;
+        } else {
+          draft.entities.push({
+            id,
+            kind: "card",
+            name: current.name,
+            tags: [],
+            components: { [TCG_CARD_COMPONENT]: components },
+          });
+        }
+      }
+    }, "tcg-bulk:art");
+  };
+
+  const bulkDelete = async () => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    if (!(await confirmAction(`${ids.length}개 카드를 삭제/기본값으로 되돌릴까요?`))) {
+      return;
+    }
+    const customIds = ids.filter((id) => STARTER_CARDS[id] === undefined);
+    onUpdate((draft) => {
+      draft.entities = draft.entities.filter(
+        (entity) => !(entity.kind === "card" && ids.includes(entity.id)),
+      );
+      draft.settings.kits.tcg.playerDeck = draft.settings.kits.tcg.playerDeck.filter(
+        (id) => !customIds.includes(id),
+      );
+    }, "tcg-bulk:delete");
+    setSelected(new Set());
+  };
+
   const cards = Object.values(definitions).sort(
     (left, right) => left.cost - right.cost || left.name.localeCompare(right.name),
   );
@@ -139,6 +241,64 @@ export function TcgCardEditor({
           </button>
         </div>
       </div>
+
+      {selected.size > 0 && (
+        <div className="bulk-bar">
+          <strong>{selected.size}개 선택</strong>
+          <button type="button" className="ghost-button" onClick={() => bulkAdjust("cost", -1)}>
+            비용 -1
+          </button>
+          <button type="button" className="ghost-button" onClick={() => bulkAdjust("cost", 1)}>
+            비용 +1
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => bulkAdjust("attack", -1)}
+          >
+            공격 -1
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => bulkAdjust("attack", 1)}
+          >
+            공격 +1
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => bulkAdjust("health", -1)}
+          >
+            체력 -1
+          </button>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => bulkAdjust("health", 1)}
+          >
+            체력 +1
+          </button>
+          <select
+            className="select-input bulk-art"
+            value=""
+            onChange={(event) => bulkArt(event.target.value || null)}
+          >
+            <option value="">아트 일괄…</option>
+            {imageAssets.map((asset) => (
+              <option key={asset.id} value={asset.id}>
+                {asset.id}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="ghost-button" onClick={() => void bulkDelete()}>
+            삭제/기본값
+          </button>
+          <button type="button" className="ghost-button" onClick={() => setSelected(new Set())}>
+            해제
+          </button>
+        </div>
+      )}
 
       <div className="card-editor-list">
         {cards.map((definition) => {
@@ -265,6 +425,12 @@ export function TcgCardEditor({
                 </div>
               </div>
               <div className="card-editor-actions">
+                <input
+                  type="checkbox"
+                  aria-label={`${definition.name} 선택`}
+                  checked={selected.has(definition.id)}
+                  onChange={() => toggleSelected(definition.id)}
+                />
                 <span className="tag">{builtIn ? "기본" : "커스텀"}</span>
                 <span
                   className={`balance-badge ${balance.verdict}`}

@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 7 — 가이드 · 통계 · RPG 세션 · 확장 API**
+현재 단계: **Production Beta · Sprint 8 — 대사 검색 · 일괄 편집 · 전투 밸런스 · 매니페스트**
 
 ## 구성
 
@@ -438,6 +438,19 @@ pnpm test:e2e
   capability)를 추가했습니다. 시스템 탭에서 등록된 확장을 확인할 수 있습니다.
   서드파티 코드의 런타임 로딩은 보안상 지원하지 않습니다.
 
+## Production Beta · Sprint 8 (검색 & 일괄 작업)
+
+- **노드/대사 검색**: 프로젝트 검색이 플로우 노드의 라벨·타입·대사·선택지·화자까지
+  찾습니다. 대사/노드 결과를 선택하면 해당 플로우 노드가 선택됩니다.
+- **TCG 카드 일괄 편집**: 카드 여러 장을 선택해 비용/공격/체력 ±1, 아트 일괄 지정,
+  삭제/기본값 복원을 한 번에 적용합니다.
+- **RPG 전투 밸런스**: HP 40% 이하에서 물약, MP가 충분하면 강타를 쓰는 그리디 AI로
+  200판을 결정론적으로 시뮬레이션해 승률·평균 턴·평균 잔여 HP·스킬/아이템 사용을
+  보여줍니다. `simulateRpgBattles`는 적/플레이어 스탯을 주입할 수 있습니다.
+- **확장 매니페스트 검증**: `@aigm/extensions`에 `validateExtensionManifest`와
+  `validateExtensionRegistry`를 추가하고, JSON Schema(`schema/extension.schema.json`)를
+  제공합니다. 시스템 탭에 레지스트리 유효성(`4/4 valid`)이 표시됩니다.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -679,9 +692,17 @@ Production Beta Sprint 7:
 - [x] `@aigm/extensions` 코드 레벨 킷 레지스트리 + 시스템 탭 목록
 - [x] 테스트: engine 13 · schema 7 · project 36 · kit-vn 10 · kit-tcg 20 · kit-trpg 11 · kit-rpg 10 · extensions 3 · python 25 · rust 34 (+3 integration) · e2e 11
 
+Production Beta Sprint 8:
+
+- [x] 노드/대사/선택지/화자 검색 + 노드 선택 연동
+- [x] TCG 카드 다중 선택 일괄 편집 (스탯/아트/삭제)
+- [x] RPG 전투 결정론 시뮬레이션 + 밸런스 리포트
+- [x] 확장 매니페스트 검증기 + JSON Schema + 레지스트리 유효성 표시
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 20 · kit-trpg 11 · kit-rpg 12 · extensions 6 · python 25 · rust 34 (+3 integration) · e2e 13
+
 ## 참고
 
 - 코드 서명 인증서가 없어 내부 베타는 ad-hoc 서명으로 배포됩니다. 노타리제이션은 인증서 확보 후 추가합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 8 — 프로젝트 검색 고도화(노드/대사), TCG 카드 일괄 편집, RPG 전투 밸런스, 확장 매니페스트 검증.
+- 다음: Sprint 9 — 검색 필터/최근 항목, 카드 덱 통계, RPG 적 편집기, 확장 매니페스트 로더(검증 전용).

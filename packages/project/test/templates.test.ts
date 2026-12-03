@@ -4,6 +4,7 @@ import {
   computeProjectStats,
   createProjectFromTemplate,
   duplicateProjectDocument,
+  searchProject,
 } from "../src";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -91,5 +92,32 @@ describe("project statistics", () => {
     expect(stats.cards).toBe(1);
     expect(stats.assetBytes).toBe(2048);
     expect(stats.estimatedMinutes).toBe(0);
+  });
+});
+
+describe("project search", () => {
+  const project = createProjectFromTemplate("demo-vn", "검색", NOW);
+
+  it("finds entities and flows", () => {
+    const entities = searchProject(project, "리나");
+    expect(entities.some((result) => result.kind === "entity")).toBe(true);
+    const flows = searchProject(project, "인트로");
+    expect(flows.some((result) => result.kind === "flow")).toBe(true);
+  });
+
+  it("finds dialogue and nodes", () => {
+    const dialogue = searchProject(project, "편지");
+    expect(dialogue.some((result) => result.kind === "node" && result.group === "대사")).toBe(
+      true,
+    );
+
+    const node = searchProject(project, "n-3");
+    expect(node.some((result) => result.nodeId === "n-3")).toBe(true);
+  });
+
+  it("finds assets and respects the limit", () => {
+    const assets = searchProject(project, "rooftop");
+    expect(assets.some((result) => result.kind === "asset")).toBe(true);
+    expect(searchProject(project, "", 2)).toHaveLength(2);
   });
 });

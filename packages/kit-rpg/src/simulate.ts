@@ -1,0 +1,111 @@
+import { createRpgRuntime, createRpgState, getRpgState } from "./runtime";
+import type { RpgEnemy, RpgPlayer, RpgSessionSnapshot } from "./types";
+
+export interface RpgSimulationOptions {
+  games?: number;
+  seed?: number;
+  enemy?: Partial<RpgEnemy>;
+  player?: Partial<RpgPlayer>;
+  maxActions?: number;
+}
+
+export interface RpgSimulationResult {
+  games: number;
+  wins: number;
+  losses: number;
+  timeouts: number;
+  averageTurns: number;
+  averageHpPercent: number;
+  skillsUsed: number;
+  itemsUsed: number;
+}
+
+function simulateOne(seed: number, session: RpgSessionSnapshot, maxActions: number) {
+  const runtime = createRpgRuntime({ seed, session });
+  let actions = 0;
+  while (actions < maxActions) {
+    const state = getRpgState(runtime.kernel.state);
+    if (state.status !== "battle") break;
+    const lowHp = state.player.hp <= state.player.maxHp * 0.4;
+    const canUseItem = lowHp && state.inventory.length > 0;
+    if (canUseItem) {
+      runtime.kernel.enqueue({ type: "rpg.useItem", payload: { index: 0 } });
+    } else if (state.player.mp >= 3) {
+      runtime.kernel.enqueue({ type: "rpg.useSkill" });
+    } else {
+      runtime.kernel.enqueue({ type: "rpg.attack" });
+    }
+    runtime.kernel.step();
+    actions += 1;
+  }
+
+  const state = getRpgState(runtime.kernel.state);
+  let skills = 0;
+  let items = 0;
+  for (const record of runtime.kernel.eventLog) {
+    if (record.event.type !== "rpg.acted") continue;
+    const payload = record.event.payload;
+    if (typeof payload !== "object" || payload === null) continue;
+    const action = (payload as { action?: unknown }).action;
+    if (action === "skill") skills += 1;
+    if (action === "item") items += 1;
+  }
+  return {
+    status: state.status,
+    turn: state.turn,
+    hp: state.player.hp,
+    maxHp: state.player.maxHp,
+    skills,
+    items,
+  };
+}
+
+/** Greedy player AI against the configured enemy, deterministically seeded. */
+export function simulateRpgBattles(options: RpgSimulationOptions = {}): RpgSimulationResult {
+  const games = Math.max(1, Math.min(500, Math.round(options.games ?? 100)));
+  const baseSeed = options.seed ?? 1;
+  const maxActions = Math.max(5, Math.min(10_000, options.maxActions ?? 500));
+  const base = createRpgState();
+  const session: RpgSessionSnapshot = {
+    status: "battle",
+    turn: 1,
+    player: { ...base.player, ...options.player },
+    enemy: { ...base.enemy, ...options.enemy },
+    inventory: base.inventory,
+    log: [],
+  };
+
+  let wins = 0;
+  let losses = 0;
+  let timeouts = 0;
+  let totalTurns = 0;
+  let hpPercentSum = 0;
+  let skillsUsed = 0;
+  let itemsUsed = 0;
+
+  for (let index = 0; index < games; index += 1) {
+    const result = simulateOne(baseSeed + index, session, maxActions);
+    totalTurns += result.turn;
+    skillsUsed += result.skills;
+    itemsUsed += result.items;
+    if (result.status === "victory") {
+      wins += 1;
+      hpPercentSum += result.maxHp > 0 ? result.hp / result.maxHp : 0;
+    } else if (result.status === "defeat") {
+      losses += 1;
+    } else {
+      timeouts += 1;
+    }
+  }
+
+  return {
+    games,
+    wins,
+    losses,
+    timeouts,
+    averageTurns: Number((totalTurns / games).toFixed(1)),
+    averageHpPercent: wins > 0 ? Number(((hpPercentSum / wins) * 100).toFixed(1)) : 0,
+    skillsUsed,
+    itemsUsed,
+  };
+}
