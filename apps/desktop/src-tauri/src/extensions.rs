@@ -38,6 +38,13 @@ pub struct HistoryRecord {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HistoryComparison {
+    pub before: Option<Value>,
+    pub after: Option<Value>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ManifestScan {
     pub files: Vec<ManifestFile>,
     pub errors: Vec<ManifestError>,
@@ -317,6 +324,28 @@ pub fn extensions_restore<R: tauri::Runtime>(
     Ok(file)
 }
 
+fn compare_history(dir: &Path, at: u64) -> Result<HistoryComparison, String> {
+    let records = read_history(dir);
+    let record = records
+        .iter()
+        .find(|entry| entry.at == at)
+        .ok_or_else(|| format!("history entry not found: {at}"))?;
+    validate_manifest_file_name(&record.file)?;
+    Ok(HistoryComparison {
+        before: record.previous.clone(),
+        after: read_manifest_value(&dir.join(&record.file)),
+    })
+}
+
+#[tauri::command]
+pub fn extensions_compare<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    at: u64,
+) -> Result<HistoryComparison, String> {
+    let dir = extensions_dir(&app)?;
+    compare_history(&dir, at)
+}
+
 #[tauri::command]
 pub fn extensions_history<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -440,6 +469,29 @@ mod tests {
         restore_history(&dir, replace.at).expect("restore");
         let value = read_manifest_value(&dir.join(&file)).expect("value");
         assert_eq!(value["id"], "v1");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn compares_before_and_after_manifests() {
+        let dir = temp_dir("compare");
+        let source = dir.join("source.json");
+        fs::write(&source, r#"{"id":"v1","name":"one"}"#).expect("v1");
+        let file = import_manifest(&source, &dir, None).expect("import");
+        append_history(&dir, "import", &file, None).expect("history");
+
+        fs::write(&source, r#"{"id":"v2","name":"two"}"#).expect("v2");
+        let previous = read_manifest_value(&dir.join(&file));
+        import_manifest(&source, &dir, Some(&file)).expect("replace");
+        append_history(&dir, "replace", &file, previous).expect("history");
+
+        let replace = read_history(&dir)
+            .into_iter()
+            .find(|entry| entry.action == "replace")
+            .expect("entry");
+        let comparison = compare_history(&dir, replace.at).expect("compare");
+        assert_eq!(comparison.before.expect("before")["id"], "v1");
+        assert_eq!(comparison.after.expect("after")["id"], "v2");
         fs::remove_dir_all(&dir).ok();
     }
 

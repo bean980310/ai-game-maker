@@ -172,3 +172,37 @@ export function suggestDifficulty(
     reason: `${result.games}판 중 ${result.wins}승 (승률 ${(winRate * 100).toFixed(1)}%). 80/50/20% 기준으로 ${tier}을 추천합니다.`,
   };
 }
+
+const TIER_FACTORS: Record<RpgDifficulty, number> = {
+  easy: 0.6,
+  normal: 1,
+  hard: 1.7,
+  boss: 2.8,
+};
+
+export interface StatAdjustment {
+  hp: number;
+  maxHp: number;
+  attack: number;
+  defense: number;
+  xp: number;
+  reason: string;
+}
+
+/** Scales an enemy from its authored tier toward the suggested tier. */
+export function suggestStatAdjustment(
+  enemy: RpgEnemy,
+  currentTier: RpgDifficulty,
+  desiredTier: RpgDifficulty,
+): StatAdjustment {
+  const ratio = TIER_FACTORS[desiredTier] / TIER_FACTORS[currentTier];
+  const maxHp = Math.max(1, Math.round(enemy.maxHp * ratio));
+  return {
+    hp: maxHp,
+    maxHp,
+    attack: Math.max(0, Math.round(enemy.attack * ratio)),
+    defense: Math.max(0, Math.round(enemy.defense * ratio)),
+    xp: Math.max(1, Math.round(enemy.xp * ratio)),
+    reason: `${currentTier} → ${desiredTier} 배율 ${ratio.toFixed(2)}x`,
+  };
+}

@@ -265,7 +265,9 @@ test.describe("RPG enemies", () => {
     await row.getByRole("button", { name: "제안", exact: true }).click();
     await expect(page.locator(".card-note").filter({ hasText: "추천" })).toBeVisible();
     await page.getByRole("button", { name: "전체 제안", exact: true }).click();
-    await expect(page.locator(".card-note").filter({ hasText: "갱신" })).toBeVisible();
+    await expect(page.locator(".card-note").filter({ hasText: "제안" })).toBeVisible();
+    await page.getByRole("button", { name: "스탯 조정", exact: true }).click();
+    await expect(page.locator(".card-note").filter({ hasText: "조정" })).toBeVisible();
     await row.getByRole("button", { name: "전투", exact: true }).click();
     await expect(page.locator(".sheet-panel")).toContainText("테스트 골렘");
   });

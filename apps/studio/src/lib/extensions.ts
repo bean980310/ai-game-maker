@@ -106,3 +106,12 @@ export async function exportExtensionHistory(
 export function restoreExtensionHistory(at: number): Promise<string> {
   return invoke<string>("extensions_restore", { at });
 }
+
+export interface HistoryComparison {
+  before: unknown;
+  after: unknown;
+}
+
+export function compareExtensionHistory(at: number): Promise<HistoryComparison> {
+  return invoke<HistoryComparison>("extensions_compare", { at });
+}

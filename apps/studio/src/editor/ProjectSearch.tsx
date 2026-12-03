@@ -11,6 +11,7 @@ import {
   toPlainText,
   type ClipboardTemplate,
 } from "../lib/searchExport";
+import { exportClipboardTemplate, importClipboardTemplate } from "../lib/templateFiles";
 import type { Selection } from "./useProjectEditor";
 
 type SearchScope = "all" | "entity" | "flow" | "dialogue" | "node" | "asset";
@@ -151,6 +152,7 @@ export function ProjectSearch({
   const [copyFormat, setCopyFormat] = useState<"markdown" | "json" | "text">("markdown");
   const [copyTemplate, setCopyTemplate] = useState<ClipboardTemplate>("default");
   const [customTemplate, setCustomTemplate] = useState(loadCustomTemplate);
+  const [templateMessage, setTemplateMessage] = useState<string | null>(null);
   const [exportState, setExportState] = useState<
     | { state: "idle" }
     | { state: "working" }
@@ -368,9 +370,49 @@ export function ProjectSearch({
               onChange={(event) => setCustomTemplate(event.target.value)}
               onBlur={(event) => saveCustomTemplate(event.target.value)}
             />
-            <p className="search-hint">
-              {"{{query}} {{scope}} {{count}} {{list}} {{table}} {{date}}"}
-            </p>
+            <div className="search-template-actions">
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => {
+                  void importClipboardTemplate()
+                    .then((body) => {
+                      if (body === null) return;
+                      setCustomTemplate(body);
+                      saveCustomTemplate(body);
+                      setTemplateMessage("템플릿을 가져왔습니다.");
+                    })
+                    .catch((error: unknown) => {
+                      setTemplateMessage(
+                        error instanceof Error ? error.message : String(error),
+                      );
+                    });
+                }}
+              >
+                템플릿 가져오기
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => {
+                  void exportClipboardTemplate(customTemplate)
+                    .then((path) => {
+                      if (path) setTemplateMessage(`저장됨: ${path}`);
+                    })
+                    .catch((error: unknown) => {
+                      setTemplateMessage(
+                        error instanceof Error ? error.message : String(error),
+                      );
+                    });
+                }}
+              >
+                템플릿 내보내기
+              </button>
+              <p className="search-hint">
+                {"{{query}} {{scope}} {{count}} {{list}} {{table}} {{date}}"}
+              </p>
+            </div>
+            {templateMessage && <p className="card-note">{templateMessage}</p>}
           </div>
         )}
         {exportState.state === "saved" && (

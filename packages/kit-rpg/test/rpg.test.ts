@@ -15,6 +15,7 @@ import {
   simulateEnemySet,
   simulateRpgBattles,
   suggestDifficulty,
+  suggestStatAdjustment,
   snapshotRpgView,
   type RpgRuntime,
 } from "../src";
@@ -367,5 +368,25 @@ describe("difficulty suggestion", () => {
     expect(boss.tier).toBe("boss");
     expect(boss.winRate).toBe(0);
     expect(boss.losses).toBe(10);
+  });
+});
+
+describe("stat adjustment suggestions", () => {
+  it("scales stats toward the desired tier", () => {
+    const enemy = {
+      id: "e",
+      name: "적",
+      hp: 20,
+      maxHp: 20,
+      attack: 5,
+      defense: 1,
+      xp: 10,
+    };
+    const up = suggestStatAdjustment(enemy, "easy", "boss");
+    expect(up.maxHp).toBeGreaterThan(20);
+    expect(up.attack).toBeGreaterThan(5);
+    const down = suggestStatAdjustment(enemy, "boss", "easy");
+    expect(down.maxHp).toBeLessThan(20);
+    expect(down.hp).toBe(down.maxHp);
   });
 });

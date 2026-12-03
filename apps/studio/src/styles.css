@@ -4316,3 +4316,57 @@ body {
 .search-template-editor .search-hint {
   margin: 4px 2px 0;
 }
+
+.search-template-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.search-template-actions .ghost-button {
+  padding: 3px 7px;
+  font-size: 9.5px;
+}
+
+.search-template-actions .search-hint {
+  margin: 0;
+}
+
+.compare-dialog {
+  width: min(900px, calc(100vw - 40px));
+}
+
+.compare-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.compare-columns h4 {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--text-faint);
+}
+
+.compare-columns pre {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: #0b1016;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 720px) {
+  .compare-columns {
+    grid-template-columns: 1fr;
+  }
+}

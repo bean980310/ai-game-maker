@@ -109,6 +109,7 @@ pub fn run() {
             extensions::extensions_delete,
             extensions::extensions_history,
             extensions::extensions_restore,
+            extensions::extensions_compare,
             updates::update_check,
             updates::update_install
         ])

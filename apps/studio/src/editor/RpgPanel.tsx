@@ -11,6 +11,7 @@ import {
   simulateEnemySet,
   simulateRpgBattles,
   suggestDifficulty,
+  suggestStatAdjustment,
   snapshotRpgView,
   type RpgDifficulty,
   type RpgEnemy,
@@ -129,8 +130,10 @@ export function RpgPanel({
     enemy: RpgEnemyDefinition,
   ) => {
     const suggestion = suggestDifficulty(enemy, { games: 40, seed: 20260101 });
-    updateEnemy(entity, { tier: suggestion.tier });
-    setEnemyMessage(`${enemy.name}: ${suggestion.tier} 추천 (승률 ${suggestion.winRate}%)`);
+    setSuggestions((current) => ({ ...current, [entity.id]: suggestion }));
+    setEnemyMessage(
+      `${enemy.name}: ${suggestion.tier} 추천 · 승률 ${suggestion.winRate}% · 평균 ${suggestion.averageTurns}턴`,
+    );
   };
 
   const suggestAll = () => {
@@ -142,23 +145,6 @@ export function RpgPanel({
           entityId: entity.id,
           suggestion: suggestDifficulty(enemy, { games: 20, seed: 20260101 }),
         }));
-        onUpdate((draft) => {
-          for (const update of updates) {
-            const target = draft.entities.find((candidate) => candidate.id === update.entityId);
-            if (!target) continue;
-            const current = readRpgEnemyDefinition(target);
-            if (!current) continue;
-            target.components[RPG_ENEMY_COMPONENT] = {
-              hp: current.hp,
-              maxHp: current.maxHp,
-              attack: current.attack,
-              defense: current.defense,
-              xp: current.xp,
-              tier: update.suggestion.tier,
-              group: current.group,
-            };
-          }
-        }, "rpg:enemies:suggest");
         setSuggestions((current) => {
           const next = { ...current };
           for (const update of updates) {
@@ -166,7 +152,7 @@ export function RpgPanel({
           }
           return next;
         });
-        setEnemyMessage(`${updates.length}개 적 난이도를 갱신했습니다.`);
+        setEnemyMessage(`${updates.length}개 적 난이도를 제안했습니다.`);
       } finally {
         setSuggestBusy(false);
       }
@@ -524,6 +510,39 @@ export function RpgPanel({
                       {suggestions[entity.id]?.winRate}% ·{" "}
                       {suggestions[entity.id]?.averageTurns}t
                     </span>
+                  )}
+                  {suggestions[entity.id] && suggestions[entity.id]?.tier !== enemy.tier && (
+                    <>
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => {
+                          const suggestion = suggestions[entity.id];
+                          if (!suggestion) return;
+                          updateEnemy(entity, { tier: suggestion.tier });
+                          setEnemyMessage(`${enemy.name}: ${suggestion.tier} tier 적용`);
+                        }}
+                      >
+                        tier 적용
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => {
+                          const suggestion = suggestions[entity.id];
+                          if (!suggestion) return;
+                          const adjustment = suggestStatAdjustment(
+                            enemy,
+                            enemy.tier,
+                            suggestion.tier,
+                          );
+                          updateEnemy(entity, adjustment);
+                          setEnemyMessage(`${enemy.name}: ${adjustment.reason} 스탯으로 조정`);
+                        }}
+                      >
+                        스탯 조정
+                      </button>
+                    </>
                   )}
                   <div className="session-actions">
                     <button

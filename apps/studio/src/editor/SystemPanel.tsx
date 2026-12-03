@@ -24,9 +24,11 @@ import {
 } from "../lib/jobs";
 import { AssetIntegrityCard } from "./AssetIntegrityCard";
 import { DiagnosticsCard } from "./DiagnosticsCard";
+import { ExtensionCompareDialog } from "./ExtensionCompareDialog";
 import { validateExternalManifests, type ValidatedExternalManifest } from "../lib/extensions";
 import { confirmAction } from "../lib/dialogs";
 import {
+  compareExtensionHistory,
   deleteExternalManifest,
   exportExtensionHistory,
   getExtensionHistory,
@@ -323,6 +325,11 @@ export function SystemPanel({
     "all",
   );
   const [historyMessage, setHistoryMessage] = useState<string | null>(null);
+  const [compare, setCompare] = useState<{
+    file: string;
+    before: unknown;
+    after: unknown;
+  } | null>(null);
 
   const runExtensionScan = useCallback(async () => {
     setScanState({ state: "working" });
@@ -703,6 +710,27 @@ export function SystemPanel({
                           type="button"
                           className="ghost-button"
                           onClick={() => {
+                            void compareExtensionHistory(entry.at)
+                              .then((result) =>
+                                setCompare({
+                                  file: entry.file,
+                                  before: result.before,
+                                  after: result.after,
+                                }),
+                              )
+                              .catch((error: unknown) => {
+                                setHistoryMessage(
+                                  error instanceof Error ? error.message : String(error),
+                                );
+                              });
+                          }}
+                        >
+                          비교
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => {
                             void (async () => {
                               if (
                                 !(await confirmAction(
@@ -754,7 +782,7 @@ export function SystemPanel({
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 39 project" />
             <DetailRow label="kit" value="vn 10 · tcg 30" />
-            <DetailRow label="kits" value="trpg 11 · rpg 20" />
+            <DetailRow label="kits" value="trpg 11 · rpg 21" />
           </div>
         </article>
       </section>
@@ -797,6 +825,14 @@ export function SystemPanel({
       </section>
 
       <JobsPanel />
+
+      <ExtensionCompareDialog
+        open={compare !== null}
+        file={compare?.file ?? ""}
+        before={compare?.before}
+        after={compare?.after}
+        onClose={() => setCompare(null)}
+      />
     </div>
   );
 }

@@ -255,6 +255,24 @@ export function TcgPanel({
     }, `tcg:${entity.id}:delete`);
   };
 
+  const pendingConflictIndexes = pendingPresets
+    ? pendingPresets
+        .map((preset, index) => ({ preset, index }))
+        .filter(({ preset }) => presets.some((entry) => entry.preset.name === preset.name))
+        .map(({ index }) => index)
+    : [];
+
+  const setAllPendingSelected = (selected: boolean) => {
+    if (!pendingPresets) return;
+    setPendingSelected(selected ? new Set(pendingPresets.map((_, index) => index)) : new Set());
+  };
+
+  const setAllResolutions = (resolution: "skip" | "rename" | "overwrite") => {
+    setPendingResolutions(
+      Object.fromEntries(pendingConflictIndexes.map((index) => [index, resolution])),
+    );
+  };
+
   const deckFor = (value: string): string[] => {
     if (value === "current") return deck;
     return presets.find((entry) => entry.entity.id === value)?.preset.cards ?? deck;
@@ -761,9 +779,49 @@ export function TcgPanel({
                     <button
                       type="button"
                       className="ghost-button"
+                      onClick={() => setAllPendingSelected(true)}
+                    >
+                      모두 선택
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => setAllPendingSelected(false)}
+                    >
+                      선택 해제
+                    </button>
+                    {pendingConflictIndexes.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => setAllResolutions("rename")}
+                        >
+                          충돌 모두 이름 변경
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => setAllResolutions("overwrite")}
+                        >
+                          충돌 모두 덮어쓰기
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => setAllResolutions("skip")}
+                        >
+                          충돌 모두 건너뛰기
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="ghost-button"
                       onClick={() => {
                         setPendingPresets(null);
                         setPendingSelected(new Set());
+                        setPendingResolutions({});
                       }}
                     >
                       취소
