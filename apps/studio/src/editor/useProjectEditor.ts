@@ -12,6 +12,8 @@ import {
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { appVersion } from "../lib/appInfo";
+import { logDiagnostic } from "../lib/diagnostics";
 import { createProjectStore, type ProjectMode } from "../lib/projectFs";
 import {
   chooseProjectFolder,
@@ -378,6 +380,19 @@ export function useProjectEditor() {
       const store = createProjectStore("tauri");
       try {
         const project = await store.load(root);
+        const migrated = project.meta.appVersion === "legacy";
+        project.meta.appVersion = await appVersion();
+        if (migrated) {
+          try {
+            await store.save(root, project);
+          } catch (error) {
+            logDiagnostic(
+              "warn",
+              "schema migration could not be persisted",
+              error instanceof Error ? error.message : String(error),
+            );
+          }
+        }
         const previous = openedRootRef.current;
         if (previous && previous !== root) {
           await unlockProject(previous).catch(() => {});
@@ -458,6 +473,7 @@ export function useProjectEditor() {
       const root = await createProjectDir(name);
       const store = createProjectStore("tauri");
       const project = createBlankProject(name);
+      project.meta.appVersion = await appVersion();
       await store.save(root, project);
       await openRoot(root);
     },

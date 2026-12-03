@@ -24,10 +24,12 @@
     "build:sidecar": "bash tools/build-sidecar.sh",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",

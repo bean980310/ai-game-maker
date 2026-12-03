@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 2 — 보안 강화 & 자동 업데이트**
+현재 단계: **Production Beta · Sprint 3 — 진단 · 스키마 v2 · UI E2E**
 
 ## 구성
 
@@ -358,6 +358,29 @@ Apple Developer 인증서를 확보하면 같은 워크플로에 `APPLE_CERTIFIC
 `APPLE_TEAM_ID` secrets를 추가하는 것만으로 코드 서명과 노타리제이션이 활성화됩니다.
 그 전까지 내부 베타는 ad-hoc 서명으로 배포됩니다.
 
+## Production Beta · Sprint 3 (진단 & 마이그레이션)
+
+- **스키마 v2**: `meta.appVersion` 추가. v1 프로젝트는 파일을 열 때 자동으로 v2로
+  마이그레이션되고(앱 버전은 `legacy`로 기록), 더 새로운 스키마는 열기를 거부합니다.
+  마이그레이션은 `project.json`을 엄격 검증하기 **전에** 실행됩니다.
+- **로컬 크래시 리포트**: Rust 패닉 훅이 위치·메시지·백트레이스를
+  `logs/studio.log`에 기록합니다. 외부로 전송하지 않습니다.
+- **UI 오류 수집**: `window.onerror`, `unhandledrejection`, React Error Boundary가
+  같은 로컬 로그에 기록됩니다.
+- **로그 로테이션**: `studio.log`가 2MB를 넘으면 `.1`~`.3`으로 순환합니다.
+  사이드카 로그(`gen-sidecar.log`)도 2MB 단위로 순환합니다.
+- **진단 번들**: 시스템 탭/Error Boundary에서 zip을 저장할 수 있습니다. 포함 항목은
+  진단 요약, 스튜디오/사이드카 로그, 키가 제거된 `generation.json`뿐입니다.
+  **API 키와 프로젝트 내용은 포함하지 않습니다.**
+- **UI E2E**: Playwright로 웰컴 화면, 프로젝트 메뉴, 뷰 전환, 자동 저장·Undo를 검증합니다.
+  macOS 웹뷰는 `tauri-driver`를 지원하지 않으므로, React UI는 브라우저 모드에서,
+  네이티브 IPC/파일 동작은 Rust 단위·통합 테스트에서 검증합니다.
+
+```bash
+pnpm exec playwright install chromium   # 최초 1회
+pnpm test:e2e
+```
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -441,6 +464,7 @@ pnpm dev
 | `pnpm test` | 엔진/프로젝트 vitest + pytest + cargo test |
 | `pnpm test:py` / `pnpm test:rust` | 개별 테스트 |
 | `pnpm test:integration` | Rust→Python 통합 테스트 (Python 서비스 필요) |
+| `pnpm test:e2e` | Playwright 브라우저 UI 스모크 테스트 |
 | `pnpm tauri <cmd>` | Tauri CLI |
 
 ## 완료 기준
@@ -556,9 +580,18 @@ Production Beta Sprint 2:
 - [x] 업데이트 확인/설치 UI와 자동 확인
 - [x] 테스트: engine 13 · schema 7 · project 25 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 25 · rust 23 (+3 integration)
 
+Production Beta Sprint 3:
+
+- [x] 프로젝트 스키마 v2 + v1 자동 마이그레이션 + 미래 버전 거부
+- [x] `meta.appVersion` 기록 (Tauri `getVersion`)
+- [x] Rust 패닉 훅/로그 로테이션 + UI 오류 로컬 수집
+- [x] 진단 번들 zip 저장 (키/프로젝트 내용 제외)
+- [x] Playwright UI E2E 4개 + CI e2e job
+- [x] 테스트: engine 13 · schema 7 · project 28 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 25 · rust 25 (+3 integration) · e2e 4
+
 ## 참고
 
 - 코드 서명 인증서가 없어 내부 베타는 ad-hoc 서명으로 배포됩니다. 노타리제이션은 인증서 확보 후 추가합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 3 — 크래시 리포트/로컬 진단 번들, 스키마 v2 마이그레이션, Tauri UI E2E.
+- 다음: Sprint 4 — 프로젝트 공유/가져오기(zip), 에셋 무결성 검사, TCG 카드 편집기.

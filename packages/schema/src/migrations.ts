@@ -17,11 +17,35 @@ export interface Migration {
   migrate: (project: RawProject) => RawProject;
 }
 
+function asRecord(value: unknown): RawProject {
+  return isRecord(value) ? value : {};
+}
+
 /**
- * Built-in migration registry. Empty at v1 — the mechanism exists so that the
- * first breaking schema change does not strand existing projects.
+ * v2 records the app version that last wrote the project and normalizes
+ * `meta.schemaVersion`. Existing v1 projects keep all their data.
  */
-export const MIGRATIONS: readonly Migration[] = [];
+const V1_TO_V2: Migration = {
+  from: 1,
+  to: 2,
+  migrate: (project) => {
+    const meta = asRecord(project["meta"]);
+    return {
+      ...project,
+      meta: {
+        ...meta,
+        schemaVersion: 2,
+        appVersion:
+          typeof meta["appVersion"] === "string" && meta["appVersion"]
+            ? meta["appVersion"]
+            : "legacy",
+      },
+    };
+  },
+};
+
+/** Built-in migration registry, applied in order until `SCHEMA_VERSION`. */
+export const MIGRATIONS: readonly Migration[] = [V1_TO_V2];
 
 function isRecord(value: unknown): value is RawProject {
   return typeof value === "object" && value !== null && !Array.isArray(value);

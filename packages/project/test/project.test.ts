@@ -75,6 +75,47 @@ describe("project files", () => {
   });
 });
 
+describe("schema v2", () => {
+  const v1Manifest = {
+    meta: {
+      id: "legacy",
+      name: "Legacy",
+      description: "",
+      schemaVersion: 1,
+      createdAt: NOW,
+      updatedAt: NOW,
+      defaultLocale: "ko",
+    },
+    settings: { genre: "vn" },
+  };
+
+  it("migrates v1 project.json to v2", () => {
+    const project = projectFromFiles({
+      [PROJECT_FILE]: JSON.stringify(v1Manifest),
+    });
+    expect(project.meta.schemaVersion).toBe(2);
+    expect(project.meta.appVersion).toBe("legacy");
+    expect(project.settings.genre).toBe("vn");
+  });
+
+  it("writes the current schema version", () => {
+    const files = projectToFiles(createDemoProject(NOW));
+    const manifest = JSON.parse(files[PROJECT_FILE] ?? "{}");
+    expect(manifest.meta.schemaVersion).toBe(2);
+    expect(manifest.meta.appVersion).toBe("dev");
+  });
+
+  it("rejects projects from a newer schema", () => {
+    const future = {
+      ...v1Manifest,
+      meta: { ...v1Manifest.meta, schemaVersion: 3 },
+    };
+    expect(() => projectFromFiles({ [PROJECT_FILE]: JSON.stringify(future) })).toThrow(
+      /newer than this build/,
+    );
+  });
+});
+
 describe("ProjectStore", () => {
   it("saves and loads through the memory adapter", async () => {
     const fs = createMemoryProjectFs();

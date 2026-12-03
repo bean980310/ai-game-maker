@@ -13,7 +13,7 @@ import { z } from "zod";
  * Genre-specific components are untyped `Record<string, unknown>` at this
  * layer; genre kits (VN, TCG, TRPG, RPG) register their own validators on top.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** Entity/flow ids double as file names, so they must be file-safe. */
 export const IdSchema = z
@@ -33,6 +33,8 @@ export const ProjectMetaSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   defaultLocale: z.string().min(2).default("ko"),
+  /** App version that last wrote the project; used by diagnostics. */
+  appVersion: z.string().max(40).default(""),
 });
 
 export type ProjectMeta = z.infer<typeof ProjectMetaSchema>;

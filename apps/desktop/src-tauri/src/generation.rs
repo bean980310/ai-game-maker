@@ -610,6 +610,10 @@ pub async fn job_enqueue(
     tauri::async_runtime::spawn(async move {
         if let Err(error) = run_job(state_clone, &job_id, &kind, payload).await {
             eprintln!("generation job {job_id} failed: {error}");
+            crate::diagnostics::log(
+                "error",
+                &format!("generation job {job_id} ({kind}) failed: {error}"),
+            );
         }
     });
 

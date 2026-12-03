@@ -3203,3 +3203,9 @@ body {
   align-items: center;
   gap: 14px;
 }
+
+.error-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

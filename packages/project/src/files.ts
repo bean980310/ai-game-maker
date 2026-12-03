@@ -2,7 +2,6 @@ import {
   AssetSchema,
   EntitySchema,
   FlowSchema,
-  ProjectManifestSchema,
   ProjectSchema,
   type Project,
   type ProjectManifest,
@@ -57,6 +56,10 @@ function assertUniqueIds(ids: readonly string[], label: string): void {
 
 function jsonFile(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseJson(path: string, contents: string): unknown {
@@ -114,7 +117,10 @@ export function projectFromFiles(files: ProjectFiles): Project {
   if (manifestContents === undefined) {
     throw new ProjectStoreError(`${PROJECT_FILE} is missing`);
   }
-  const manifest = ProjectManifestSchema.parse(parseJson(PROJECT_FILE, manifestContents));
+  const manifest = parseJson(PROJECT_FILE, manifestContents);
+  if (!isPlainObject(manifest)) {
+    throw new ProjectStoreError(`${PROJECT_FILE} must contain a JSON object`);
+  }
 
   const entities = [];
   const flows = [];
@@ -157,8 +163,7 @@ export function projectFromFiles(files: ProjectFiles): Project {
   );
 
   return parseProject({
-    meta: manifest.meta,
-    settings: manifest.settings,
+    ...manifest,
     entities,
     flows,
     assets,

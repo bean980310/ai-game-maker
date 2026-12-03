@@ -16,6 +16,7 @@ import {
   listJobs,
   type JobRecord,
 } from "../lib/jobs";
+import { DiagnosticsCard } from "./DiagnosticsCard";
 import { GenerationSettingsPanel } from "./GenerationSettingsPanel";
 
 type PingResponse = {
@@ -418,9 +419,11 @@ export function SystemPanel() {
             <DetailRow label="package" value="@aigm/schema" />
             <DetailRow label="schemaVersion" value={String(SCHEMA_VERSION)} />
             <DetailRow label="models" value="meta · entities · flows · assets" />
-            <DetailRow label="migrations" value="registry ready" />
+            <DetailRow label="migrations" value="v1 → v2 (appVersion)" />
           </div>
         </article>
+
+        <DiagnosticsCard />
 
         <article className="card">
           <div className="card-head">
@@ -432,7 +435,7 @@ export function SystemPanel() {
             <DetailRow label="rng" value="mulberry32 (seeded)" />
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
-            <DetailRow label="tests" value="13 kernel · 24 project" />
+            <DetailRow label="tests" value="13 kernel · 28 project" />
             <DetailRow label="kit" value="vn 10 · tcg 11" />
             <DetailRow label="kits" value="trpg 6 · rpg 7" />
           </div>

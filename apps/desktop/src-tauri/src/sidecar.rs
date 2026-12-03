@@ -1,4 +1,3 @@
-use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -48,6 +47,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: &str) {
     let port = parsed.port().unwrap_or(8787);
     if service_is_up(port) {
         eprintln!("[gen] existing generation service detected on :{port}");
+        crate::diagnostics::log("info", &format!("reusing sidecar on :{port}"));
         return;
     }
 
@@ -64,6 +64,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: &str) {
             .env("AIGM_TTS_API_KEY", &settings.tts.api_key),
         Err(error) => {
             eprintln!("[gen] sidecar is not available: {error}");
+            crate::diagnostics::log("error", &format!("sidecar unavailable: {error}"));
             return;
         }
     };
@@ -72,6 +73,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: &str) {
         Ok(pair) => pair,
         Err(error) => {
             eprintln!("[gen] failed to spawn sidecar: {error}");
+            crate::diagnostics::log("error", &format!("failed to spawn sidecar: {error}"));
             return;
         }
     };
@@ -80,6 +82,7 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: &str) {
         child: Mutex::new(Some(child)),
     });
     eprintln!("[gen] sidecar started on :{port}");
+    crate::diagnostics::log("info", &format!("sidecar started on :{port}"));
 
     let log_path = app.path().app_data_dir().ok().map(|dir| {
         let _ = std::fs::create_dir_all(&dir);
@@ -93,21 +96,17 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, token: &str) {
                     let text = String::from_utf8_lossy(&line).to_string();
                     eprintln!("[gen] {text}");
                     if let Some(path) = &log_path {
-                        if let Ok(mut file) = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(path)
-                        {
-                            let _ = writeln!(file, "{text}");
-                        }
+                        crate::diagnostics::append_raw(path, &text);
                     }
                 }
                 CommandEvent::Terminated(payload) => {
                     eprintln!("[gen] sidecar terminated: {payload:?}");
+                    crate::diagnostics::log("warn", &format!("sidecar terminated: {payload:?}"));
                     break;
                 }
                 CommandEvent::Error(error) => {
                     eprintln!("[gen] sidecar error: {error}");
+                    crate::diagnostics::log("error", &format!("sidecar error: {error}"));
                 }
                 _ => {}
             }

@@ -49,7 +49,9 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI1Rjg0Q0M3OEIxNTQ2NTAKUldSUVJoV0x4MHo0Slp0UUFsdndsVFpIeC9HbGxLdmwyZk9Qa0IrQ242dGtsV1BRZEdaR1Q5NWoK",
-      "endpoints": ["https://github.com/OWNER/aigm/releases/latest/download/latest.json"]
+      "endpoints": [
+        "https://github.com/bean980310/ai-game-maker/releases/latest/download/latest.json"
+      ]
     }
   }
 }

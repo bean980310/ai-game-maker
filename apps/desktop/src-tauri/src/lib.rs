@@ -1,3 +1,4 @@
+mod diagnostics;
 mod export;
 mod generation;
 mod project_files;
@@ -48,6 +49,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            diagnostics::init(app.handle());
             if let Ok(path) = settings::default_path(app.handle()) {
                 settings::migrate_legacy_file(&path);
             }
@@ -84,6 +86,9 @@ pub fn run() {
             projects::project_copy_assets,
             export::export_project,
             export::open_export,
+            diagnostics::diagnostics_info,
+            diagnostics::diagnostics_log,
+            diagnostics::diagnostics_export,
             updates::update_check,
             updates::update_install
         ])

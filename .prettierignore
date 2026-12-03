@@ -13,3 +13,5 @@ services/gen/dist
 logs
 *.md
 .DS_Store
+playwright-report
+test-results

@@ -1,4 +1,4 @@
-import { ProjectSchema, type Project } from "@aigm/schema";
+import { ProjectSchema, SCHEMA_VERSION, type Project } from "@aigm/schema";
 
 /**
  * A tiny VN used by the S1 harness and tests. It exercises entities, flows,
@@ -10,10 +10,11 @@ export function createDemoProject(now: string = new Date().toISOString()): Proje
       id: "demo-vn",
       name: "별빛 우체국",
       description: "주소 없는 편지를 둘러싼 짧은 비주얼 노벨 데모.",
-      schemaVersion: 1,
+      schemaVersion: SCHEMA_VERSION,
       createdAt: now,
       updatedAt: now,
       defaultLocale: "ko",
+      appVersion: "dev",
     },
     settings: {
       genre: "vn",
@@ -172,10 +173,11 @@ export function createBlankProject(
       id,
       name: trimmed,
       description: "",
-      schemaVersion: 1,
+      schemaVersion: SCHEMA_VERSION,
       createdAt: now,
       updatedAt: now,
       defaultLocale: "ko",
+      appVersion: "dev",
     },
     settings: { genre: "vn" },
     entities: [],

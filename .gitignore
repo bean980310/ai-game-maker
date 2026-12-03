@@ -42,3 +42,7 @@ services/gen/.build-venv/
 services/gen/build/
 services/gen/dist/
 services/gen/*.spec
+
+# playwright
+playwright-report/
+test-results/
