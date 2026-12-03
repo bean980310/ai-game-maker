@@ -12,6 +12,12 @@ import {
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  chooseProjectArchive,
+  deleteProjectDir,
+  exportProjectArchive,
+  importProjectArchive,
+} from "../lib/archive";
 import { appVersion } from "../lib/appInfo";
 import { logDiagnostic } from "../lib/diagnostics";
 import { createProjectStore, type ProjectMode } from "../lib/projectFs";
@@ -549,6 +555,32 @@ export function useProjectEditor() {
     setSaveError(null);
   }, [save]);
 
+  const exportArchive = useCallback(async (): Promise<string | null> => {
+    const current = stateRef.current;
+    if (!current.project || current.mode !== "tauri") {
+      throw new Error("프로젝트 내보내기는 데스크탑 앱에서만 가능합니다.");
+    }
+    if (current.dirty) {
+      const saved = await save();
+      if (!saved) throw new Error("현재 프로젝트를 저장하지 못했습니다.");
+    }
+    return exportProjectArchive(current.root, current.project.meta.name);
+  }, [save]);
+
+  const importProject = useCallback(async () => {
+    const source = await chooseProjectArchive();
+    if (!source) return;
+    const root = await importProjectArchive(source);
+    try {
+      await openRoot(root);
+    } catch (error) {
+      await deleteProjectDir(root).catch(() => {});
+      throw new Error(`가져온 프로젝트를 열 수 없습니다: ${errorMessage(error)}`, {
+        cause: error,
+      });
+    }
+  }, [openRoot]);
+
   const closeProject = useCallback(async () => {
     const current = stateRef.current;
     if (current.status === "ready" && current.dirty) {
@@ -618,6 +650,8 @@ export function useProjectEditor() {
     forgetRecent,
     saveAs,
     closeProject,
+    exportArchive,
+    importProject,
     select: useCallback((selection: Selection) => dispatch({ type: "select", selection }), []),
     setView: useCallback((view: EditorView) => dispatch({ type: "view", view }), []),
     undo: useCallback(() => dispatch({ type: "undo" }), []),

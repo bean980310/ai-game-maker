@@ -1,6 +1,8 @@
+mod archive;
 mod diagnostics;
 mod export;
 mod generation;
+mod integrity;
 mod project_files;
 mod projects;
 mod settings;
@@ -73,11 +75,15 @@ pub fn run() {
             generation::job_list,
             generation::job_cancel,
             generation::project_asset_preview,
+            integrity::project_verify_assets,
             generation::generation_health,
             generation::generation_capabilities,
             settings::generation_settings_get,
             settings::generation_settings_set,
             projects::project_create_dir,
+            projects::project_delete_dir,
+            archive::project_export_archive,
+            archive::project_import_archive,
             projects::recent_list,
             projects::recent_touch,
             projects::recent_remove,

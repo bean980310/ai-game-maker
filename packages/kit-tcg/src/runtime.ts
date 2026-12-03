@@ -315,13 +315,14 @@ export function createTcgRuntime(
     autoOpponent?: boolean;
     playerDeck?: string[];
     opponentDeck?: string[];
+    definitions?: Record<string, CardDefinition>;
   } = {},
 ): TcgRuntime {
   const reducers = createTcgReducers();
   const systems = options.autoOpponent ? [createTcgAiSystem()] : [];
   const kernel = Kernel.create({
     seed: options.seed ?? 1,
-    resources: createTcgResources(STARTER_CARDS, {
+    resources: createTcgResources(options.definitions ?? STARTER_CARDS, {
       playerDeck: options.playerDeck,
       opponentDeck: options.opponentDeck,
     }),

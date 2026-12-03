@@ -101,6 +101,7 @@ export function EditorShell() {
         recent={state.recent}
         onCreate={editor.createProject}
         onOpen={editor.openProject}
+        onImport={editor.importProject}
         onOpenRecent={editor.openRecent}
         onForget={editor.forgetRecent}
       />
@@ -176,7 +177,11 @@ export function EditorShell() {
           saving={editor.saving}
           onNew={editor.closeProject}
           onOpen={editor.openProject}
+          onImport={editor.importProject}
           onSaveAs={editor.saveAs}
+          onExport={async () => {
+            await editor.exportArchive();
+          }}
           onClose={editor.closeProject}
         />
 
@@ -271,7 +276,9 @@ export function EditorShell() {
 
           {state.view === "kits" && <KitsPanel project={project} onUpdate={editor.update} />}
 
-          {state.view === "system" && <SystemPanel />}
+          {state.view === "system" && (
+            <SystemPanel projectRoot={state.root} assetCount={project.assets.length} />
+          )}
         </main>
 
         {state.view === "story" && (

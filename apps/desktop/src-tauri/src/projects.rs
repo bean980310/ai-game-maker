@@ -27,7 +27,7 @@ pub struct ProjectLockState {
     locks: Mutex<HashMap<String, File>>,
 }
 
-fn app_data(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn app_data(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|error| error.to_string())
 }
 
@@ -60,7 +60,7 @@ fn write_recent_to(path: &Path, list: &[RecentProject]) -> Result<(), String> {
     Ok(())
 }
 
-fn slugify(name: &str) -> String {
+pub(crate) fn slugify(name: &str) -> String {
     let mut slug = String::new();
     let mut last_dash = false;
     for character in name.chars() {
@@ -107,11 +107,11 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
-pub fn project_create_dir(app: tauri::AppHandle, name: String) -> Result<String, String> {
-    let root = app_data(&app)?.join("projects");
+/// Allocates a fresh, uniquely named directory under `<app data>/projects`.
+pub(crate) fn allocate_project_dir(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+    let root = app_data(app)?.join("projects");
     fs::create_dir_all(&root).map_err(|error| format!("create {}: {error}", root.display()))?;
-    let base = slugify(&name);
+    let base = slugify(name);
     let mut candidate = root.join(&base);
     let mut index = 2;
     while candidate.exists() {
@@ -120,7 +120,30 @@ pub fn project_create_dir(app: tauri::AppHandle, name: String) -> Result<String,
     }
     fs::create_dir_all(&candidate)
         .map_err(|error| format!("create {}: {error}", candidate.display()))?;
-    Ok(candidate.to_string_lossy().to_string())
+    Ok(candidate)
+}
+
+#[tauri::command]
+pub fn project_create_dir(app: tauri::AppHandle, name: String) -> Result<String, String> {
+    Ok(allocate_project_dir(&app, &name)?
+        .to_string_lossy()
+        .to_string())
+}
+
+/// Removes a project directory created by import, but only under the app data
+/// projects root.
+#[tauri::command]
+pub fn project_delete_dir(app: tauri::AppHandle, root: String) -> Result<(), String> {
+    let projects = app_data(&app)?.join("projects");
+    fs::create_dir_all(&projects)
+        .map_err(|error| format!("create {}: {error}", projects.display()))?;
+    let projects = fs::canonicalize(&projects)
+        .map_err(|error| format!("resolve {}: {error}", projects.display()))?;
+    let target = fs::canonicalize(&root).map_err(|error| format!("resolve {root}: {error}"))?;
+    if target == projects || !target.starts_with(&projects) {
+        return Err("refusing to delete a directory outside app projects".to_string());
+    }
+    fs::remove_dir_all(&target).map_err(|error| format!("delete {}: {error}", target.display()))
 }
 
 #[tauri::command]

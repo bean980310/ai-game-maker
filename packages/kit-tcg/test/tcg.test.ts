@@ -1,9 +1,12 @@
 import { verifyReplay } from "@aigm/engine";
 import { describe, expect, it } from "vitest";
 import {
+  STARTER_CARDS,
   STARTER_DECK,
+  collectCardDefinitions,
   createTcgRuntime,
   getTcgResource,
+  readCardDefinition,
   selectTcgView,
   type CardInstance,
   type TcgRuntime,
@@ -212,5 +215,80 @@ describe("kit-tcg", () => {
       { reducers: runtime.reducers },
     );
     expect(verification.ok).toBe(true);
+  });
+});
+
+describe("card definitions", () => {
+  it("reads and clamps card entities", () => {
+    const definition = readCardDefinition({
+      id: "boss",
+      name: "  보스  ",
+      components: {
+        "tcg.card": { cost: 99, attack: -3, health: 0, text: "강력한 카드" },
+      },
+    });
+    expect(definition).toEqual({
+      id: "boss",
+      name: "보스",
+      cost: 10,
+      attack: 0,
+      health: 1,
+      text: "강력한 카드",
+    });
+  });
+
+  it("falls back to safe defaults without a component", () => {
+    const definition = readCardDefinition({ id: "plain", name: "" });
+    expect(definition.name).toBe("plain");
+    expect(definition.cost).toBe(1);
+    expect(definition.attack).toBe(1);
+    expect(definition.health).toBe(1);
+  });
+
+  it("overrides starters by id without mutating them", () => {
+    const definitions = collectCardDefinitions([
+      {
+        id: "scout",
+        name: "정찰병+",
+        components: {
+          "tcg.card": { cost: 2, attack: 3, health: 2, text: "" },
+        },
+      },
+      {
+        id: "boss",
+        name: "보스",
+        components: {
+          "tcg.card": { cost: 4, attack: 6, health: 6, text: "" },
+        },
+      },
+    ]);
+    expect(definitions["scout"]?.name).toBe("정찰병+");
+    expect(definitions["boss"]?.attack).toBe(6);
+    expect(definitions["guard"]).toEqual(STARTER_CARDS["guard"]);
+    expect(STARTER_CARDS["scout"]?.name).toBe("정찰병");
+  });
+
+  it("uses project definitions for a custom deck", () => {
+    const definitions = collectCardDefinitions([
+      {
+        id: "boss",
+        name: "보스",
+        components: {
+          "tcg.card": { cost: 1, attack: 5, health: 5, text: "" },
+        },
+      },
+    ]);
+    const runtime = createTcgRuntime({
+      seed: 1,
+      definitions,
+      playerDeck: Array.from({ length: 10 }, () => "boss"),
+    });
+    runtime.kernel.enqueue({ type: "tcg.start" });
+    runtime.kernel.step();
+    const resource = getTcgResource(runtime.kernel.state);
+    expect(resource.definitions["boss"]?.attack).toBe(5);
+    expect(resource.decks.playerDeck).toEqual(Array.from({ length: 10 }, () => "boss"));
+    const view = selectTcgView(runtime.kernel.state);
+    expect(view.players.every((player) => player.handCount === 4)).toBe(true);
   });
 });

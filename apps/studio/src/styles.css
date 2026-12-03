@@ -3209,3 +3209,122 @@ body {
   align-items: center;
   gap: 10px;
 }
+
+.welcome-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.integrity-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integrity-issues li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  padding: 7px 9px;
+  border: 1px solid rgba(248, 113, 113, 0.25);
+  border-radius: 7px;
+  background: rgba(248, 113, 113, 0.06);
+  font-size: 11px;
+}
+
+.integrity-issues li strong {
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: #fda4af;
+}
+
+.integrity-issues li code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+}
+
+.integrity-issues li span {
+  grid-column: 2;
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.card-editor {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.card-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card-editor-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: #0b1016;
+}
+
+.card-editor-main {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.card-name-input {
+  max-width: 280px;
+}
+
+.card-stat-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.card-stat-inputs label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--text-faint);
+}
+
+.card-stat-inputs input {
+  width: 64px;
+}
+
+.card-editor-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .card-editor-row {
+    grid-template-columns: 1fr;
+  }
+
+  .card-editor-actions {
+    flex-direction: row;
+    align-items: center;
+  }
+}

@@ -49,6 +49,52 @@ export const STARTER_DECK: string[] = [
   "titan",
 ];
 
+/** Component key used by card entities in a project. */
+export const TCG_CARD_COMPONENT = "tcg.card";
+
+export interface TcgCardSource {
+  id: string;
+  name: string;
+  components?: Record<string, unknown>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function boundedInt(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+/** Reads a card entity into a clamped, render-safe definition. */
+export function readCardDefinition(source: TcgCardSource): CardDefinition {
+  const raw = source.components?.[TCG_CARD_COMPONENT];
+  const data = isRecord(raw) ? raw : {};
+  return {
+    id: source.id,
+    name: source.name.trim().slice(0, 60) || source.id,
+    cost: boundedInt(data["cost"], 0, 10, 1),
+    attack: boundedInt(data["attack"], 0, 20, 1),
+    health: boundedInt(data["health"], 1, 30, 1),
+    text: typeof data["text"] === "string" ? data["text"].slice(0, 200) : "",
+  };
+}
+
+/**
+ * Starter cards stay available; card entities override them by id and add
+ * project-specific cards.
+ */
+export function collectCardDefinitions(
+  sources: readonly TcgCardSource[],
+): Record<string, CardDefinition> {
+  const definitions: Record<string, CardDefinition> = { ...STARTER_CARDS };
+  for (const source of sources) {
+    definitions[source.id] = readCardDefinition(source);
+  }
+  return definitions;
+}
+
 export const STARTING_HP = 20;
 export const STARTING_HAND = 4;
 export const MAX_MANA = 10;

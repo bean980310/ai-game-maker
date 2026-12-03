@@ -6,6 +6,7 @@ interface WelcomeScreenProps {
   recent: RecentProject[];
   onCreate: (name: string) => Promise<void>;
   onOpen: () => Promise<void>;
+  onImport: () => Promise<void>;
   onOpenRecent: (path: string) => Promise<void>;
   onForget: (path: string) => Promise<void>;
 }
@@ -24,6 +25,7 @@ export function WelcomeScreen({
   recent,
   onCreate,
   onOpen,
+  onImport,
   onOpenRecent,
   onForget,
 }: WelcomeScreenProps) {
@@ -106,14 +108,25 @@ export function WelcomeScreen({
             <span>또는</span>
           </div>
 
-          <button
-            type="button"
-            className="toolbar-button"
-            disabled={busy}
-            onClick={() => void run(onOpen)}
-          >
-            기존 프로젝트 폴더 열기
-          </button>
+          <div className="welcome-open">
+            <button
+              type="button"
+              className="toolbar-button"
+              disabled={busy}
+              onClick={() => void run(onOpen)}
+            >
+              기존 프로젝트 폴더 열기
+            </button>
+            <button
+              type="button"
+              className="toolbar-button"
+              disabled={busy}
+              title="다른 사람에게 받은 .aigm.zip 열기"
+              onClick={() => void run(onImport)}
+            >
+              프로젝트 가져오기 (zip)
+            </button>
+          </div>
 
           {error && <p className="generation-error">{error}</p>}
         </section>

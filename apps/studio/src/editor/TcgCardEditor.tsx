@@ -1,0 +1,251 @@
+import { STARTER_CARDS, TCG_CARD_COMPONENT, type CardDefinition } from "@aigm/kit-tcg";
+import type { Project } from "@aigm/schema";
+import { useCallback } from "react";
+
+function nextCardId(project: Project): string {
+  let index = 1;
+  while (project.entities.some((entity) => entity.id === `card-${index}`)) {
+    index += 1;
+  }
+  return `card-${index}`;
+}
+
+function isCustomCard(project: Project, id: string): boolean {
+  return project.entities.some((entity) => entity.id === id && entity.kind === "card");
+}
+
+export function TcgCardEditor({
+  project,
+  definitions,
+  deck,
+  onUpdate,
+}: {
+  project: Project;
+  definitions: Record<string, CardDefinition>;
+  deck: string[];
+  onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
+}) {
+  const upsert = useCallback(
+    (definition: CardDefinition) => {
+      onUpdate((draft) => {
+        const existing = draft.entities.find(
+          (entity) => entity.id === definition.id && entity.kind === "card",
+        );
+        const components = {
+          cost: definition.cost,
+          attack: definition.attack,
+          health: definition.health,
+          text: definition.text,
+        };
+        if (existing) {
+          existing.name = definition.name;
+          existing.components[TCG_CARD_COMPONENT] = components;
+        } else {
+          draft.entities.push({
+            id: definition.id,
+            kind: "card",
+            name: definition.name,
+            tags: [],
+            components: { [TCG_CARD_COMPONENT]: components },
+          });
+        }
+      }, `tcg-card:${definition.id}`);
+    },
+    [onUpdate],
+  );
+
+  const createCard = () => {
+    const id = nextCardId(project);
+    upsert({
+      id,
+      name: "새 카드",
+      cost: 1,
+      attack: 1,
+      health: 1,
+      text: "",
+    });
+  };
+
+  const removeCard = (definition: CardDefinition) => {
+    if (!isCustomCard(project, definition.id)) return;
+    const builtIn = STARTER_CARDS[definition.id] !== undefined;
+    if (!builtIn && !window.confirm(`"${definition.name}" 카드를 삭제할까요?`)) {
+      return;
+    }
+    onUpdate((draft) => {
+      draft.entities = draft.entities.filter(
+        (entity) => !(entity.id === definition.id && entity.kind === "card"),
+      );
+      if (!builtIn) {
+        draft.settings.kits.tcg.playerDeck = draft.settings.kits.tcg.playerDeck.filter(
+          (id) => id !== definition.id,
+        );
+      }
+    }, `tcg-card:${definition.id}:delete`);
+  };
+
+  const changeDeck = (id: string, delta: number) => {
+    onUpdate((draft) => {
+      const next = [...draft.settings.kits.tcg.playerDeck];
+      if (delta > 0) {
+        next.push(id);
+      } else {
+        const index = next.lastIndexOf(id);
+        if (index >= 0) next.splice(index, 1);
+      }
+      if (next.length >= 5) {
+        draft.settings.kits.tcg.playerDeck = next;
+      }
+    }, `tcg-deck:${id}`);
+  };
+
+  const cards = Object.values(definitions).sort(
+    (left, right) => left.cost - right.cost || left.name.localeCompare(right.name),
+  );
+
+  return (
+    <section className="card-editor">
+      <div className="deck-editor-head">
+        <h4>
+          카드 편집 <span className="count">{cards.length} cards</span>
+        </h4>
+        <button type="button" className="toolbar-button" onClick={createCard}>
+          새 카드
+        </button>
+      </div>
+
+      <div className="card-editor-list">
+        {cards.map((definition) => {
+          const custom = isCustomCard(project, definition.id);
+          const builtIn = STARTER_CARDS[definition.id] !== undefined;
+          const count = deck.filter((id) => id === definition.id).length;
+          return (
+            <div key={definition.id} className="card-editor-row">
+              <div className="card-editor-main">
+                <input
+                  key={`${definition.id}:name`}
+                  className="text-input card-name-input"
+                  defaultValue={definition.name}
+                  maxLength={60}
+                  title="카드 이름 (포커스를 벗어나면 저장)"
+                  onBlur={(event) => {
+                    const name = event.target.value.trim();
+                    if (name && name !== definition.name) {
+                      upsert({ ...definition, name });
+                    } else {
+                      event.target.value = definition.name;
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.currentTarget.blur();
+                  }}
+                />
+                <div className="card-stat-inputs">
+                  <label>
+                    비용
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={definition.cost}
+                      onChange={(event) =>
+                        upsert({
+                          ...definition,
+                          cost: Math.max(
+                            0,
+                            Math.min(10, Math.round(Number(event.target.value) || 0)),
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    공격
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      max={20}
+                      value={definition.attack}
+                      onChange={(event) =>
+                        upsert({
+                          ...definition,
+                          attack: Math.max(
+                            0,
+                            Math.min(20, Math.round(Number(event.target.value) || 0)),
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    체력
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={definition.health}
+                      onChange={(event) =>
+                        upsert({
+                          ...definition,
+                          health: Math.max(
+                            1,
+                            Math.min(30, Math.round(Number(event.target.value) || 1)),
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                <input
+                  className="text-input card-text-input"
+                  value={definition.text}
+                  maxLength={200}
+                  placeholder="카드 설명"
+                  onChange={(event) => upsert({ ...definition, text: event.target.value })}
+                />
+              </div>
+              <div className="card-editor-actions">
+                <span className="tag">{builtIn ? "기본" : "커스텀"}</span>
+                <div className="deck-stepper">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    disabled={count === 0 || deck.length <= 5}
+                    onClick={() => changeDeck(definition.id, -1)}
+                  >
+                    −
+                  </button>
+                  <code>{count}</code>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => changeDeck(definition.id, 1)}
+                  >
+                    +
+                  </button>
+                </div>
+                {custom && (
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => removeCard(definition)}
+                  >
+                    {builtIn ? "기본값" : "삭제"}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="inspector-hint">
+        카드 정의는 프로젝트의 `card` 엔티티로 저장됩니다. 변경 사항은 새 게임부터 적용되며,
+        기본 카드를 수정하면 이 프로젝트에만 덮어쓰기가 생성됩니다.
+      </p>
+    </section>
+  );
+}

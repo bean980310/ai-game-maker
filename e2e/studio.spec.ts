@@ -8,6 +8,7 @@ test.describe("welcome screen", () => {
       page.getByRole("heading", { name: "게임을 만들 프로젝트를 선택하세요" }),
     ).toBeVisible();
     await expect(page.locator(".recent-list")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /프로젝트 가져오기/ })).toBeVisible();
 
     await page.getByRole("button", { name: "새 프로젝트 만들기" }).click();
     await expect(page.locator(".generation-error")).toHaveText("프로젝트 이름을 입력하세요.");
@@ -61,5 +62,28 @@ test.describe("demo project", () => {
 
     await page.getByTitle("실행 취소 (⌘Z)").click();
     await expect(input).toHaveValue(original);
+  });
+});
+
+test.describe("TCG card editor", () => {
+  test("creates and renames a project card", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("button", { name: /카드 편집/ }).click();
+
+    const rows = page.locator(".card-editor-row");
+    const before = await rows.count();
+    await page.getByRole("button", { name: "새 카드", exact: true }).click();
+    await expect(rows).toHaveCount(before + 1);
+
+    const customRow = page.locator(".card-editor-row").filter({ hasText: "커스텀" });
+    const name = customRow.locator(".card-name-input");
+    await name.fill("테스트 카드");
+    await name.blur();
+    await expect(name).toHaveValue("테스트 카드");
+
+    await expect(page.locator(".project-chip-button")).not.toContainText("unsaved", {
+      timeout: 5000,
+    });
   });
 });

@@ -1,12 +1,13 @@
 import {
-  STARTER_CARDS,
+  collectCardDefinitions,
   createTcgRuntime,
   getTcgResource,
   selectTcgView,
   type TcgView,
 } from "@aigm/kit-tcg";
 import type { Project } from "@aigm/schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TcgCardEditor } from "./TcgCardEditor";
 
 type Target = "hero" | { instanceId: string };
 
@@ -28,12 +29,22 @@ export function TcgPanel({
   const [attacker, setAttacker] = useState<string | null>(null);
   const [autoOpponent, setAutoOpponent] = useState(true);
   const [showDeck, setShowDeck] = useState(false);
+  const [showCards, setShowCards] = useState(false);
 
   const deck = project.settings.kits.tcg.playerDeck;
   const deckRef = useRef(deck);
   useEffect(() => {
     deckRef.current = deck;
   }, [deck]);
+
+  const definitions = useMemo(
+    () => collectCardDefinitions(project.entities.filter((entity) => entity.kind === "card")),
+    [project.entities],
+  );
+  const definitionsRef = useRef(definitions);
+  useEffect(() => {
+    definitionsRef.current = definitions;
+  }, [definitions]);
 
   const publish = useCallback(() => {
     const kernel = kernelRef.current;
@@ -47,6 +58,7 @@ export function TcgPanel({
         seed,
         autoOpponent: withAi,
         playerDeck: deckRef.current,
+        definitions: definitionsRef.current,
       });
       kernelRef.current = kernel;
       kernel.enqueue({ type: "tcg.start" });
@@ -130,6 +142,13 @@ export function TcgPanel({
             onClick={() => setShowDeck((open) => !open)}
           >
             덱 편집 ({deck.length})
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={() => setShowCards((open) => !open)}
+          >
+            카드 편집 ({Object.keys(definitions).length})
           </button>
           <button
             type="button"
@@ -251,6 +270,15 @@ export function TcgPanel({
         </button>
       </div>
 
+      {showCards && (
+        <TcgCardEditor
+          project={project}
+          definitions={definitions}
+          deck={deck}
+          onUpdate={onUpdate}
+        />
+      )}
+
       {showDeck && (
         <section className="deck-editor">
           <div className="deck-editor-head">
@@ -267,7 +295,7 @@ export function TcgPanel({
             </button>
           </div>
           <div className="deck-grid">
-            {Object.values(STARTER_CARDS).map((definition) => {
+            {Object.values(definitions).map((definition) => {
               const count = deck.filter((id) => id === definition.id).length;
               return (
                 <div key={definition.id} className="deck-card-row">

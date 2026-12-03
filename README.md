@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 3 — 진단 · 스키마 v2 · UI E2E**
+현재 단계: **Production Beta · Sprint 4 — 공유 · 무결성 · TCG 카드 편집**
 
 ## 구성
 
@@ -381,6 +381,21 @@ pnpm exec playwright install chromium   # 최초 1회
 pnpm test:e2e
 ```
 
+## Production Beta · Sprint 4 (공유 & 무결성)
+
+- **프로젝트 아카이브**: 프로젝트 메뉴의 `프로젝트 내보내기 (zip)…`가 `.aigm.zip`을
+  만듭니다. `project.json`, `entities/`, `flows/`, `assets/`만 포함하고 `.aigm.lock`,
+  `backups/`, `.bak`, 임시 파일은 제외합니다.
+- **프로젝트 가져오기**: 웰컴 화면의 `프로젝트 가져오기 (zip)`으로 아카이브를 열면
+  앱 데이터 `projects/<slug>`에 안전하게 풀고 바로 엽니다. 실패하면 생성한 폴더를 지웁니다.
+- **가져오기 방어**: 절대 경로/`..`/심볼릭 링크/역슬래시 항목을 거부하고, 항목 수
+  20,000개·압축 해제 2GiB 상한을 적용합니다. `project.json`이 없으면 거부합니다.
+- **에셋 무결성 검사**: 시스템 탭에서 `assets/manifest.json`의 `bytes`/`hash`를 실제
+  파일과 대조합니다. 누락/크기 불일치/blake3 불일치를 자산별로 보고합니다.
+- **TCG 카드 편집기**: 카드 정의를 프로젝트의 `card` 엔티티(`tcg.card` 컴포넌트)로
+  저장합니다. 새 카드 생성, 이름·비용·공격·체력·설명 편집, 덱 추가/제거가 가능하고
+  기본 카드를 수정하면 프로젝트 전용 덮어쓰기가 생깁니다. 변경은 새 게임부터 적용됩니다.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -589,9 +604,17 @@ Production Beta Sprint 3:
 - [x] Playwright UI E2E 4개 + CI e2e job
 - [x] 테스트: engine 13 · schema 7 · project 28 · kit-vn 10 · kit-tcg 11 · kit-trpg 6 · kit-rpg 7 · python 25 · rust 25 (+3 integration) · e2e 4
 
+Production Beta Sprint 4:
+
+- [x] `.aigm.zip` 프로젝트 내보내기/가져오기 (경로/크기/심볼릭 링크 방어)
+- [x] 가져오기 실패 시 생성 폴더 정리 + 최근 목록 연동
+- [x] 에셋 무결성 검사 (크기 + blake3) 및 시스템 탭 리포트
+- [x] TCG 카드 엔티티/컴포넌트 + 카드 편집기 + 커스텀 덱
+- [x] 테스트: engine 13 · schema 7 · project 28 · kit-vn 10 · kit-tcg 15 · kit-trpg 6 · kit-rpg 7 · python 25 · rust 32 (+3 integration) · e2e 5
+
 ## 참고
 
 - 코드 서명 인증서가 없어 내부 베타는 ad-hoc 서명으로 배포됩니다. 노타리제이션은 인증서 확보 후 추가합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 4 — 프로젝트 공유/가져오기(zip), 에셋 무결성 검사, TCG 카드 편집기.
+- 다음: Sprint 5 — 프로젝트 템플릿/복제, TCG 카드 아트 연결, TRPG 캠페인 편집, 자동 백업 복원 UI.
