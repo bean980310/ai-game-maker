@@ -24,6 +24,12 @@ export interface VnChoice {
   label: string;
 }
 
+export interface VnBacklogEntry {
+  nodeId: string;
+  speakerName: string;
+  text: string;
+}
+
 export interface VnState {
   status: VnStatus;
   flowId: string | null;
@@ -33,6 +39,7 @@ export interface VnState {
   choices: VnChoice[];
   backgroundId: string | null;
   history: string[];
+  backlog: VnBacklogEntry[];
   vars: Record<string, unknown>;
   error: string | null;
 }
@@ -73,5 +80,6 @@ export interface VnView {
   background: VnBackgroundView | null;
   sprites: VnSpriteView[];
   history: string[];
+  backlog: VnBacklogEntry[];
   error: string | null;
 }

@@ -39,6 +39,7 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const [view, setView] = useState<VnView | null>(null);
   const [tick, setTick] = useState(0);
   const [stageError, setStageError] = useState<string | null>(null);
+  const [auto, setAuto] = useState(false);
 
   useEffect(() => {
     projectRef.current = project;
@@ -172,6 +173,14 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     };
   }, [audio]);
 
+  useEffect(() => {
+    if (!auto || view?.status !== "line") return;
+    const timer = setTimeout(() => {
+      dispatch({ type: "vn.advance" });
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [auto, view, dispatch]);
+
   // Rebuild the kernel whenever the editor asks for a preview refresh.
   useEffect(() => {
     void runToken;
@@ -211,9 +220,9 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     }
   };
 
-  const history = view?.history ?? [];
-  const visibleHistory = history.slice(-12);
-  const hiddenHistory = history.length - visibleHistory.length;
+  const backlog = view?.backlog ?? [];
+  const visibleBacklog = backlog.slice(-12);
+  const hiddenBacklog = backlog.length - visibleBacklog.length;
 
   return (
     <div className="vn-preview">
@@ -286,6 +295,14 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
           </button>
           <button
             type="button"
+            className={`vn-button${auto ? " active" : ""}`}
+            aria-pressed={auto}
+            onClick={() => setAuto((value) => !value)}
+          >
+            자동 {auto ? "ON" : "OFF"}
+          </button>
+          <button
+            type="button"
             className="vn-button"
             onClick={() => dispatch({ type: "vn.restart" })}
           >
@@ -317,14 +334,18 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
 
         <div className="vn-history">
           <h4>
-            history <span className="count">{history.length}</span>
+            backlog <span className="count">{backlog.length}</span>
           </h4>
-          <div className="vn-history-list">
-            {hiddenHistory > 0 && <code className="vn-history-more">+{hiddenHistory}</code>}
-            {visibleHistory.map((nodeId, index) => (
-              <code key={`${nodeId}-${history.length - visibleHistory.length + index}`}>
-                {nodeId}
-              </code>
+          <div className="vn-backlog-list">
+            {hiddenBacklog > 0 && <code className="vn-history-more">+{hiddenBacklog}</code>}
+            {visibleBacklog.map((entry, index) => (
+              <div
+                key={`${entry.nodeId}-${backlog.length - visibleBacklog.length + index}`}
+                className="vn-backlog-entry"
+              >
+                <strong>{entry.speakerName}</strong>
+                <span>{entry.text}</span>
+              </div>
             ))}
           </div>
         </div>

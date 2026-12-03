@@ -274,7 +274,7 @@ export function EditorShell() {
               onSelect={editor.select}
               onUpdate={editor.update}
               onAddFlow={editor.addFlow}
-              onAddLine={editor.addLine}
+              onAddNode={editor.addNode}
               onDeleteNode={editor.deleteNode}
             />
           )}

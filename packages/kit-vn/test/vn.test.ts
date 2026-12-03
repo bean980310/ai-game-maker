@@ -1,7 +1,13 @@
 import { ProjectSchema, type Project } from "@aigm/schema";
 import { verifyReplay } from "@aigm/engine";
 import { describe, expect, it } from "vitest";
-import { createVnRuntime, getVnResource, selectVnView, type VnView } from "../src";
+import {
+  createVnRuntime,
+  getVnResource,
+  lintVnProject,
+  selectVnView,
+  type VnView,
+} from "../src";
 import { createDemoProject } from "@aigm/project";
 
 function start(project: Project, flowId?: string) {
@@ -85,6 +91,8 @@ describe("kit-vn runtime", () => {
     expect(view.status).toBe("line");
     expect(view.nodeId).toBe("n-1");
     expect(view.history).toEqual(["n-1"]);
+    expect(view.backlog.at(-1)?.speakerName).toBe("리나");
+    expect(view.backlog.at(-1)?.text).toContain("별빛");
   });
 
   it("replays a choice path deterministically", () => {
@@ -189,5 +197,48 @@ describe("kit-vn runtime", () => {
     const view = selectVnView(runtime.kernel.state);
     expect(view.status).toBe("ended");
     expect(view.error).toMatch(/flow "does-not-exist" not found/);
+  });
+});
+
+describe("VN lint", () => {
+  it("reports a clean demo project", () => {
+    const report = lintVnProject(createDemoProject("2026-01-01T00:00:00.000Z"));
+    expect(report.errors).toEqual([]);
+  });
+
+  it("reports broken entries, speakers, edges and unreachable nodes", () => {
+    const project = createDemoProject("2026-01-01T00:00:00.000Z");
+    const flow = project.flows[0]!;
+    flow.entryNodeId = "missing-entry";
+    flow.nodes.push({
+      id: "n-7",
+      type: "line",
+      data: { text: "", speaker: "ghost" },
+    });
+    flow.nodes.push({
+      id: "n-8",
+      type: "choice",
+      data: { prompt: "분기?" },
+    });
+    flow.edges.push({ id: "e-7", from: "n-8", to: "missing-node" });
+
+    const report = lintVnProject(project);
+    const codes = report.issues.map((entry) => entry.code);
+    expect(codes).toContain("invalid-entry");
+    expect(codes).toContain("missing-speaker");
+    expect(codes).toContain("empty-line");
+    expect(codes).toContain("dangling-edge");
+    expect(report.errors.length).toBeGreaterThan(0);
+  });
+
+  it("reports unreachable nodes when the entry is valid", () => {
+    const project = createDemoProject("2026-01-01T00:00:00.000Z");
+    project.flows[0]!.nodes.push({
+      id: "orphan",
+      type: "line",
+      data: { text: "고아 노드" },
+    });
+    const report = lintVnProject(project);
+    expect(report.issues.some((entry) => entry.code === "unreachable")).toBe(true);
   });
 });

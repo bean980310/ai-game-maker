@@ -15,8 +15,16 @@
         <div id="stage"></div>
       </main>
       <footer class="player-hint">
-        Space / Enter: 다음 · 1–9: 선택지 · 스테이지 클릭도 가능
+        <span>Space / Enter: 다음 · 1–9: 선택지 · A: 자동 · B: 기록</span>
+        <span class="player-tools">
+          <button id="auto-toggle" type="button">자동 OFF</button>
+          <button id="backlog-toggle" type="button">기록</button>
+        </span>
       </footer>
+      <aside id="backlog-panel" class="player-backlog" hidden>
+        <h2>기록</h2>
+        <div id="backlog-list"></div>
+      </aside>
     </div>
     <script id="aigm-project" type="application/json">
       __AIGM_PROJECT__

@@ -1,4 +1,6 @@
+import { lintVnProject } from "@aigm/kit-vn";
 import type { FlowNode, Project } from "@aigm/schema";
+import { useMemo, useState } from "react";
 import type { Selection } from "./useProjectEditor";
 
 interface StoryPanelProps {
@@ -7,7 +9,7 @@ interface StoryPanelProps {
   onSelect: (selection: Selection) => void;
   onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
   onAddFlow: () => void;
-  onAddLine: (flowId: string) => void;
+  onAddNode: (flowId: string, nodeType: string) => void;
   onDeleteNode: (flowId: string, nodeId: string) => void;
 }
 
@@ -22,9 +24,12 @@ export function StoryPanel({
   onSelect,
   onUpdate,
   onAddFlow,
-  onAddLine,
+  onAddNode,
   onDeleteNode,
 }: StoryPanelProps) {
+  const [newNodeType, setNewNodeType] = useState("line");
+  const [showLint, setShowLint] = useState(false);
+  const lint = useMemo(() => lintVnProject(project), [project]);
   const selectedFlowId =
     selection?.kind === "flow" ? selection.id : (project.flows[0]?.id ?? null);
   const flow = project.flows.find((candidate) => candidate.id === selectedFlowId);
@@ -75,13 +80,75 @@ export function StoryPanel({
           </button>
           <button
             type="button"
-            className="toolbar-button primary"
-            onClick={() => onAddLine(flow.id)}
+            className="toolbar-button"
+            onClick={() => setShowLint((open) => !open)}
           >
-            + 라인
+            검사 {lint.errors.length}/{lint.warnings.length}
+          </button>
+          <select
+            className="select-input"
+            aria-label="추가할 노드 타입"
+            value={newNodeType}
+            onChange={(event) => setNewNodeType(event.target.value)}
+          >
+            <option value="line">line</option>
+            <option value="choice">choice</option>
+            <option value="bg">bg</option>
+            <option value="set">set</option>
+            <option value="jump">jump</option>
+          </select>
+          <button
+            type="button"
+            className="toolbar-button primary"
+            onClick={() => onAddNode(flow.id, newNodeType)}
+          >
+            + 노드
           </button>
         </div>
       </div>
+
+      {showLint && (
+        <div className="vn-lint">
+          <div className="vn-lint-head">
+            <h4>
+              VN 검사{" "}
+              <span className="count">
+                {lint.errors.length} errors · {lint.warnings.length} warnings
+              </span>
+            </h4>
+          </div>
+          {lint.issues.length === 0 ? (
+            <p className="card-note">문제가 없습니다.</p>
+          ) : (
+            <ul>
+              {[...lint.errors, ...lint.warnings].map((issue, index) => (
+                <li
+                  key={`${issue.flowId}:${issue.nodeId ?? ""}:${issue.code}:${index}`}
+                  className={`vn-lint-${issue.severity}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelect({
+                        kind: "flow",
+                        id: issue.flowId,
+                        ...(issue.nodeId ? { nodeId: issue.nodeId } : {}),
+                      })
+                    }
+                  >
+                    <strong>{issue.severity}</strong>
+                    <span>{issue.message}</span>
+                    <code>
+                      {issue.flowId}
+                      {issue.nodeId ? `/${issue.nodeId}` : ""}
+                    </code>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="flow-tabs" role="tablist" aria-label="플로우 선택">
         {project.flows.map((candidate) => (

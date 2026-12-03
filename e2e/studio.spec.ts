@@ -279,3 +279,16 @@ test.describe("RPG enemies", () => {
     await expect(page.locator(".sheet-panel")).toContainText("테스트 골렘");
   });
 });
+
+test.describe("VN story tools", () => {
+  test("lints the flow and adds a choice node", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "검사 0/0" }).click();
+    await expect(page.locator(".vn-lint")).toContainText("문제가 없습니다");
+
+    await page.getByLabel("추가할 노드 타입").selectOption("choice");
+    await page.getByRole("button", { name: "+ 노드", exact: true }).click();
+    await expect(page.locator(".story-table")).toContainText("choice");
+    await expect(page.getByRole("button", { name: /검사/ })).not.toContainText("0/0");
+  });
+});

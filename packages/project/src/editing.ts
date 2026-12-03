@@ -96,9 +96,36 @@ export function addFlow(draft: Project, name = "새 플로우"): string {
  * incoming edge. If the terminal is the entry node, the new node becomes the
  * new entry so the flow stays reachable.
  */
+function nodeData(type: string): Record<string, unknown> {
+  switch (type) {
+    case "line":
+      return { text: "" };
+    case "choice":
+      return { prompt: "" };
+    case "bg":
+      return { background: "" };
+    case "set":
+      return { key: "", value: "" };
+    case "jump":
+      return { flowId: "", nodeId: "" };
+    case "end":
+      return {};
+    default:
+      return { text: "" };
+  }
+}
+
+export function addNode(flow: Flow, type: string): string {
+  return insertNodeBeforeTerminal(flow, type);
+}
+
 export function addLineNode(flow: Flow): string {
+  return insertNodeBeforeTerminal(flow, "line");
+}
+
+function insertNodeBeforeTerminal(flow: Flow, type: string): string {
   const id = nextNodeId(flow);
-  const newNode = { id, type: "line" as const, data: { text: "" } };
+  const newNode = { id, type, data: nodeData(type) };
 
   const terminal =
     flow.nodes.find((node) => node.type === "end") ??

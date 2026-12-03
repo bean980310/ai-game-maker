@@ -4498,3 +4498,103 @@ body {
   line-height: 1.4;
   color: var(--text-faint);
 }
+
+.vn-button.active {
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.vn-backlog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.vn-backlog-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 7px;
+  border-left: 2px solid var(--line);
+  font-size: 10px;
+}
+
+.vn-backlog-entry strong {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--accent);
+}
+
+.vn-backlog-entry span {
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.vn-lint {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  background: #0b1016;
+}
+
+.vn-lint-head h4 {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.vn-lint ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.vn-lint li button {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vn-lint li button:hover {
+  border-color: var(--line);
+  background: #101822;
+}
+
+.vn-lint li strong {
+  font-family: var(--mono);
+  font-size: 8.5px;
+  text-transform: uppercase;
+}
+
+.vn-lint-error strong {
+  color: var(--danger);
+}
+
+.vn-lint-warning strong {
+  color: var(--warn);
+}
+
+.vn-lint li code {
+  font-family: var(--mono);
+  font-size: 8.5px;
+  color: var(--text-faint);
+}

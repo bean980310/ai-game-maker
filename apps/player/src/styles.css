@@ -96,3 +96,74 @@ main {
   font-size: 12px;
   white-space: pre-wrap;
 }
+
+.player-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.player-tools {
+  display: flex;
+  gap: 6px;
+}
+
+.player-tools button {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0b1016;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.player-tools button:hover {
+  border-color: #38485c;
+}
+
+.player-backlog {
+  position: fixed;
+  top: 60px;
+  right: 16px;
+  z-index: 20;
+  width: min(340px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(10, 13, 18, 0.96);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.player-backlog h2 {
+  margin: 0 0 8px;
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--faint);
+  text-transform: uppercase;
+}
+
+.player-backlog-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid #161f2a;
+}
+
+.player-backlog-entry strong {
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 9px;
+  color: #7cf5c4;
+}
+
+.player-backlog-entry span {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text);
+}

@@ -51,10 +51,43 @@ async function main(): Promise<void> {
   }
 
   const audio = new VnAudio(project.settings.audio);
+  const backlogPanel = document.getElementById("backlog-panel");
+  const backlogList = document.getElementById("backlog-list");
+  const autoButton = document.getElementById("auto-toggle");
+  const backlogButton = document.getElementById("backlog-toggle");
+  let auto = false;
+  let autoTimer: number | undefined;
+
+  const renderBacklog = (view: ReturnType<typeof selectVnView>) => {
+    if (!backlogList) return;
+    backlogList.replaceChildren(
+      ...view.backlog.slice(-30).map((entry) => {
+        const row = document.createElement("div");
+        row.className = "player-backlog-entry";
+        const speaker = document.createElement("strong");
+        speaker.textContent = entry.speakerName;
+        const text = document.createElement("span");
+        text.textContent = entry.text;
+        row.append(speaker, text);
+        return row;
+      }),
+    );
+  };
+
+  const syncAuto = () => {
+    window.clearTimeout(autoTimer);
+    if (!auto) return;
+    const view = selectVnView(kernel.state);
+    if (view.status !== "line") return;
+    autoTimer = window.setTimeout(() => {
+      dispatch({ type: "vn.advance" });
+    }, 1800);
+  };
 
   const render = () => {
     const view = selectVnView(kernel.state);
     stage?.render(view);
+    renderBacklog(view);
     audio.playVoice(
       view.voiceAssetId,
       view.voiceAssetId ? voiceAssets[view.voiceAssetId] : undefined,
@@ -69,7 +102,18 @@ async function main(): Promise<void> {
     kernel.enqueue(command);
     kernel.step();
     render();
+    syncAuto();
   };
+
+  autoButton?.addEventListener("click", () => {
+    auto = !auto;
+    if (autoButton) autoButton.textContent = `자동 ${auto ? "ON" : "OFF"}`;
+    syncAuto();
+  });
+  backlogButton?.addEventListener("click", () => {
+    if (!backlogPanel) return;
+    backlogPanel.hidden = !backlogPanel.hidden;
+  });
 
   stage = await VnStage.create(host, {
     onAdvance: () => dispatch({ type: "vn.advance" }),
@@ -84,6 +128,14 @@ async function main(): Promise<void> {
   render();
 
   window.addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() === "a") {
+      autoButton?.click();
+      return;
+    }
+    if (event.key.toLowerCase() === "b") {
+      backlogButton?.click();
+      return;
+    }
     const view = selectVnView(kernel.state);
     if (view.status === "line" && (event.code === "Space" || event.key === "Enter")) {
       event.preventDefault();

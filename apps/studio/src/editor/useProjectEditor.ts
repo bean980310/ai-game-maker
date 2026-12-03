@@ -5,6 +5,7 @@ import {
   addEntity,
   addFlow,
   addLineNode,
+  addNode as addProjectNode,
   createDemoProject,
   createProjectFromTemplate,
   deleteNode,
@@ -81,6 +82,7 @@ type Action =
   | { type: "addEntity"; kind: string }
   | { type: "addFlow" }
   | { type: "addLine"; flowId: string }
+  | { type: "addNode"; flowId: string; nodeType: string }
   | { type: "deleteNode"; flowId: string; nodeId: string }
   | { type: "addAsset" }
   | { type: "deleteEntity"; id: string }
@@ -264,6 +266,19 @@ function reducer(state: EditorState, action: Action): EditorState {
       stamp(draft);
       return commit(state, draft, {
         selection: { kind: "flow", id },
+        view: "story",
+      });
+    }
+
+    case "addNode": {
+      if (!state.project) return state;
+      const draft = structuredClone(state.project);
+      const flow = draft.flows.find((candidate) => candidate.id === action.flowId);
+      if (!flow) return state;
+      const nodeId = addProjectNode(flow, action.nodeType);
+      stamp(draft);
+      return commit(state, draft, {
+        selection: { kind: "flow", id: flow.id, nodeId },
         view: "story",
       });
     }
@@ -740,6 +755,10 @@ export function useProjectEditor() {
     addEntity: useCallback((kind: string) => dispatch({ type: "addEntity", kind }), []),
     addFlow: useCallback(() => dispatch({ type: "addFlow" }), []),
     addLine: useCallback((flowId: string) => dispatch({ type: "addLine", flowId }), []),
+    addNode: useCallback(
+      (flowId: string, nodeType: string) => dispatch({ type: "addNode", flowId, nodeType }),
+      [],
+    ),
     deleteNode: useCallback(
       (flowId: string, nodeId: string) => dispatch({ type: "deleteNode", flowId, nodeId }),
       [],

@@ -16,6 +16,7 @@ export function createInitialVnState(): VnState {
     choices: [],
     backgroundId: null,
     history: [],
+    backlog: [],
     vars: {},
     error: null,
   };
@@ -50,6 +51,16 @@ function pushHistory(state: VnState, nodeId: string): void {
   state.history.push(nodeId);
   if (state.history.length > MAX_HISTORY) {
     state.history.splice(0, state.history.length - MAX_HISTORY);
+  }
+}
+
+function pushBacklog(
+  state: VnState,
+  entry: { nodeId: string; speakerName: string; text: string },
+): void {
+  state.backlog.push(entry);
+  if (state.backlog.length > MAX_HISTORY) {
+    state.backlog.splice(0, state.backlog.length - MAX_HISTORY);
   }
 }
 
@@ -128,6 +139,11 @@ function enterNode(
       if (data.background) {
         state.backgroundId = data.background;
       }
+      pushBacklog(state, {
+        nodeId: node.id,
+        speakerName: state.line.speakerName,
+        text: data.text,
+      });
       ctx.emit("vn.line", state.line);
       break;
     }

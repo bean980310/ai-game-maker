@@ -13,6 +13,7 @@ import {
   projectFromFiles,
   projectToFiles,
   createBlankProject,
+  addNode,
 } from "../src";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -157,5 +158,18 @@ describe("migrations", () => {
     expect(() =>
       applyMigrations(raw, [{ from: 1, to: 3, migrate: (project) => project }], 3),
     ).toThrow(/must target v2/);
+  });
+});
+
+describe("flow editing", () => {
+  it("inserts a typed node before the terminal node", () => {
+    const project = createDemoProject(NOW);
+    const flow = project.flows[0]!;
+    const before = flow.nodes.length;
+    const id = addNode(flow, "choice");
+    const node = flow.nodes.find((candidate) => candidate.id === id);
+    expect(node?.type).toBe("choice");
+    expect(flow.nodes).toHaveLength(before + 1);
+    expect(flow.edges.some((edge) => edge.from === id)).toBe(true);
   });
 });

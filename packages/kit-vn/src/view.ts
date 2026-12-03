@@ -35,6 +35,7 @@ export function selectVnView(world: WorldState): VnView {
     background: readBackground(resolveBackgroundEntity(world, state.backgroundId)),
     sprites,
     history: [...state.history],
+    backlog: state.backlog.map((entry) => ({ ...entry })),
     error: state.error,
   };
 }
