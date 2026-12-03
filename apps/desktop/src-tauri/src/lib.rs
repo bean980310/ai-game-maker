@@ -2,6 +2,7 @@ mod archive;
 mod backups;
 mod diagnostics;
 mod export;
+mod extensions;
 mod generation;
 mod integrity;
 mod project_files;
@@ -98,6 +99,8 @@ pub fn run() {
             diagnostics::diagnostics_info,
             diagnostics::diagnostics_log,
             diagnostics::diagnostics_export,
+            extensions::extensions_scan,
+            extensions::extensions_open_dir,
             updates::update_check,
             updates::update_install
         ])

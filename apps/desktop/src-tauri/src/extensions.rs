@@ -1,0 +1,160 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::Value;
+use tauri::Manager;
+
+const MAX_FILES: usize = 100;
+const MAX_FILE_BYTES: u64 = 256 * 1024;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestFile {
+    pub file: String,
+    pub content: Value,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestError {
+    pub file: String,
+    pub error: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestScan {
+    pub files: Vec<ManifestFile>,
+    pub errors: Vec<ManifestError>,
+}
+
+pub(crate) fn extensions_dir<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?
+        .join("extensions"))
+}
+
+fn scan_dir(dir: &Path) -> Result<ManifestScan, String> {
+    fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .map_err(|error| format!("read {}: {error}", dir.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.is_file() && path.extension().and_then(|value| value.to_str()) == Some("json")
+        })
+        .collect();
+    entries.sort();
+
+    let mut files = Vec::new();
+    let mut errors = Vec::new();
+    for path in entries.into_iter().take(MAX_FILES) {
+        let file = path
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or("unknown.json")
+            .to_string();
+        if fs::metadata(&path)
+            .map(|meta| meta.len() > MAX_FILE_BYTES)
+            .unwrap_or(false)
+        {
+            errors.push(ManifestError {
+                file,
+                error: format!("manifest is larger than {MAX_FILE_BYTES} bytes"),
+            });
+            continue;
+        }
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) => {
+                errors.push(ManifestError {
+                    file,
+                    error: format!("read failed: {error}"),
+                });
+                continue;
+            }
+        };
+        match serde_json::from_str::<Value>(&text) {
+            Ok(content) => files.push(ManifestFile { file, content }),
+            Err(error) => errors.push(ManifestError {
+                file,
+                error: format!("invalid JSON: {error}"),
+            }),
+        }
+    }
+
+    Ok(ManifestScan { files, errors })
+}
+
+#[tauri::command]
+pub fn extensions_scan<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<ManifestScan, String> {
+    let dir = extensions_dir(&app)?;
+    let scan = scan_dir(&dir)?;
+    crate::diagnostics::log(
+        "info",
+        &format!(
+            "scanned {} extension manifests ({} errors)",
+            scan.files.len(),
+            scan.errors.len()
+        ),
+    );
+    Ok(scan)
+}
+
+#[tauri::command]
+pub fn extensions_open_dir<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
+    let dir = extensions_dir(&app)?;
+    fs::create_dir_all(&dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+    crate::export::open_path(&dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::project_files::unix_millis;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aigm-extensions-{tag}-{}-{}",
+            std::process::id(),
+            unix_millis()
+        ));
+        fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    #[test]
+    fn scans_json_manifests_and_reports_errors() {
+        let dir = temp_dir("scan");
+        fs::write(dir.join("valid.json"), r#"{"id":"kit","name":"Kit"}"#).expect("valid");
+        fs::write(dir.join("broken.json"), "{ nope").expect("broken");
+        fs::write(dir.join("notes.txt"), "ignored").expect("txt");
+
+        let scan = scan_dir(&dir).expect("scan");
+        assert_eq!(scan.files.len(), 1);
+        assert_eq!(scan.files[0].file, "valid.json");
+        assert_eq!(scan.errors.len(), 1);
+        assert_eq!(scan.errors[0].file, "broken.json");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn rejects_oversized_manifests() {
+        let dir = temp_dir("large");
+        fs::write(
+            dir.join("large.json"),
+            "x".repeat((MAX_FILE_BYTES + 1) as usize),
+        )
+        .expect("large");
+        let scan = scan_dir(&dir).expect("scan");
+        assert!(scan.files.is_empty());
+        assert_eq!(scan.errors.len(), 1);
+        fs::remove_dir_all(&dir).ok();
+    }
+}

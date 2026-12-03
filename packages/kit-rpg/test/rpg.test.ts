@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   createRpgRuntime,
   getRpgState,
+  normalizeRpgEnemy,
   normalizeRpgSession,
+  readRpgEnemy,
   readRpgSession,
   selectRpgView,
   simulateRpgBattles,
@@ -202,5 +204,31 @@ describe("rpg battle simulation", () => {
       enemy: { hp: 9999, maxHp: 9999, attack: 999, defense: 999, xp: 1 },
     });
     expect(hard.losses).toBe(5);
+  });
+});
+
+describe("rpg enemy definitions", () => {
+  it("normalizes hostile enemy data", () => {
+    const enemy = normalizeRpgEnemy(
+      { name: "  골렘  ", hp: 999, maxHp: 0, attack: -5, defense: 999, xp: -1 },
+      "enemy-1",
+    );
+    expect(enemy.maxHp).toBe(1);
+    expect(enemy.hp).toBe(1);
+    expect(enemy.attack).toBe(0);
+    expect(enemy.defense).toBe(999);
+    expect(enemy.xp).toBe(0);
+    expect(enemy.name).toBe("골렘");
+  });
+
+  it("reads enemy entities", () => {
+    const enemy = readRpgEnemy({
+      id: "enemy-1",
+      name: "고블린",
+      components: { "rpg.enemy": { maxHp: 30, hp: 12, attack: 7 } },
+    });
+    expect(enemy?.name).toBe("고블린");
+    expect(enemy?.hp).toBe(12);
+    expect(readRpgEnemy({ id: "x", name: "x" })).toBeNull();
   });
 });

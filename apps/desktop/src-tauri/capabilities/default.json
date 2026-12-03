@@ -3,5 +3,10 @@
   "identifier": "default",
   "description": "Base capability for the studio window.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:default", "dialog:allow-ask"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-destroy",
+    "dialog:default",
+    "dialog:allow-ask"
+  ]
 }

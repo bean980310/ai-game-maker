@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   STARTER_CARDS,
   STARTER_DECK,
+  analyzeDeck,
   assessCard,
   assessCards,
   collectCardDefinitions,
@@ -371,5 +372,27 @@ describe("card balance guide", () => {
       text: "카드를 한 장 뽑습니다.",
     });
     expect(assessment.notes.some((note) => note.includes("텍스트"))).toBe(true);
+  });
+});
+
+describe("deck stats", () => {
+  it("summarizes the starter deck", () => {
+    const stats = analyzeDeck(STARTER_CARDS, STARTER_DECK);
+    expect(stats.cards).toBe(10);
+    expect(stats.unique).toBe(4);
+    expect(stats.averageCost).toBe(2.1);
+    expect(stats.manaCurve["1"]).toBe(4);
+    expect(stats.manaCurve["2"]).toBe(3);
+    expect(stats.manaCurve["3"]).toBe(2);
+    expect(stats.manaCurve["5"]).toBe(1);
+    expect(stats.totalAttack).toBe(25);
+    expect(stats.totalHealth).toBe(37);
+    expect(stats.missing).toEqual([]);
+  });
+
+  it("reports unknown deck ids", () => {
+    const stats = analyzeDeck(STARTER_CARDS, ["scout", "nope"]);
+    expect(stats.cards).toBe(1);
+    expect(stats.missing).toEqual(["nope"]);
   });
 });

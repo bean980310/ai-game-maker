@@ -78,6 +78,10 @@ test.describe("TCG card editor", () => {
     await page.locator(".card-editor-row input[type=checkbox]").first().uncheck();
     await expect(page.locator(".bulk-bar")).toHaveCount(0);
 
+    await page.getByRole("button", { name: /덱 편집/ }).click();
+    await expect(page.locator(".deck-stats")).toContainText("avg cost");
+    await expect(page.locator(".mana-curve")).toBeVisible();
+
     const rows = page.locator(".card-editor-row");
     const before = await rows.count();
     await page.getByRole("button", { name: "새 카드", exact: true }).click();
@@ -124,6 +128,13 @@ test.describe("project search", () => {
     await expect(result).toBeVisible();
     await result.click();
     await expect(page.locator(".inspector")).toContainText("리나");
+
+    await page.getByRole("button", { name: "검색", exact: true }).click();
+    await expect(page.locator(".search-recent-label")).toBeVisible();
+    await expect(
+      page.locator(".search-result").filter({ hasText: "리나" }).first(),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
   });
 
   test("finds dialogue nodes", async ({ page }) => {
@@ -134,6 +145,16 @@ test.describe("project search", () => {
     await expect(dialogue).toBeVisible();
     await dialogue.click();
     await expect(page.getByRole("dialog", { name: "프로젝트 검색" })).toHaveCount(0);
+  });
+
+  test("filters results by scope", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "검색", exact: true }).click();
+    await page.getByRole("button", { name: "에셋", exact: true }).click();
+    await page.getByPlaceholder("엔티티, 플로우, 에셋 검색…").fill("rooftop");
+    const results = page.locator(".search-result");
+    await expect(results).toHaveCount(1);
+    await expect(results.first()).toContainText("에셋");
   });
 });
 
@@ -206,5 +227,23 @@ test.describe("RPG sessions", () => {
     await list.getByRole("button", { name: "불러오기", exact: true }).click();
     await expect(list).toHaveCount(0);
     await expect(page.locator(".sheet-panel")).toContainText("RPG");
+  });
+});
+
+test.describe("RPG enemies", () => {
+  test("creates an enemy and starts a battle", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("tab", { name: "RPG", exact: true }).click();
+    await page.getByRole("button", { name: /적 편집/ }).click();
+    await page.getByRole("button", { name: "새 적", exact: true }).click();
+
+    const row = page.locator(".enemy-row").first();
+    await expect(row).toHaveCount(1);
+    const name = row.locator(".enemy-name");
+    await name.fill("테스트 골렘");
+    await name.blur();
+    await row.getByRole("button", { name: "전투", exact: true }).click();
+    await expect(page.locator(".sheet-panel")).toContainText("테스트 골렘");
   });
 });

@@ -24,6 +24,8 @@ import {
 } from "../lib/jobs";
 import { AssetIntegrityCard } from "./AssetIntegrityCard";
 import { DiagnosticsCard } from "./DiagnosticsCard";
+import { validateExternalManifests, type ValidatedExternalManifest } from "../lib/extensions";
+import { openExtensionsDir, scanExternalManifests } from "../lib/extensions";
 import { PreferencesCard } from "./PreferencesCard";
 import { GenerationSettingsPanel } from "./GenerationSettingsPanel";
 
@@ -292,6 +294,7 @@ export function SystemPanel({
   project: Project;
 }) {
   const stats = useMemo(() => computeProjectStats(project), [project]);
+
   const kinds = Object.entries(stats.entitiesByKind)
     .sort((left, right) => right[1] - left[1])
     .slice(0, 3)
@@ -301,6 +304,24 @@ export function SystemPanel({
   const [health, setHealth] = useState<Result<HealthResponse>>({ state: "checking" });
   const [harness, setHarness] = useState<Result<HarnessReport>>({ state: "checking" });
   const [settings, setSettings] = useState<GenerationSettings | null>(null);
+  const [scanState, setScanState] = useState<
+    { state: "idle" } | { state: "working" } | { state: "error"; message: string }
+  >({ state: "idle" });
+  const [external, setExternal] = useState<ValidatedExternalManifest[] | null>(null);
+
+  const runExtensionScan = useCallback(async () => {
+    setScanState({ state: "working" });
+    try {
+      const scan = await scanExternalManifests();
+      setExternal(validateExternalManifests(scan));
+      setScanState({ state: "idle" });
+    } catch (error) {
+      setScanState({
+        state: "error",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -501,9 +522,45 @@ export function SystemPanel({
               />
             ))}
           </div>
+          <div className="campaign-add">
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={!isTauri() || scanState.state === "working"}
+              onClick={() => void runExtensionScan()}
+            >
+              {scanState.state === "working" ? "검사 중…" : "외부 매니페스트 검사"}
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={!isTauri()}
+              onClick={() => void openExtensionsDir().catch(() => {})}
+            >
+              확장 폴더 열기
+            </button>
+          </div>
+          {scanState.state === "error" && (
+            <p className="generation-error">{scanState.message}</p>
+          )}
+          {external && (
+            <ul className="manifest-list">
+              {external.length === 0 && (
+                <li className="card-note">확장 폴더에 JSON 매니페스트가 없습니다.</li>
+              )}
+              {external.map((item) => (
+                <li key={item.file} className={item.ok ? "ok" : "bad"}>
+                  <strong>{item.file}</strong>
+                  <span>
+                    {item.ok ? `valid · ${item.manifest?.id ?? "?"}` : item.errors.join(" · ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="card-note">
-            코드 레벨 확장 API입니다. 서드파티 코드를 런타임에 로드하지 않으며, 새 킷은
-            워크스페이스 패키지로 등록합니다.
+            코드 레벨 확장 API입니다. 외부 매니페스트는 읽고 검증만 하며 코드를 실행하지
+            않습니다. 새 킷은 워크스페이스 패키지로 등록합니다.
           </p>
         </article>
 
@@ -524,8 +581,8 @@ export function SystemPanel({
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 39 project" />
-            <DetailRow label="kit" value="vn 10 · tcg 20" />
-            <DetailRow label="kits" value="trpg 11 · rpg 12" />
+            <DetailRow label="kit" value="vn 10 · tcg 22" />
+            <DetailRow label="kits" value="trpg 11 · rpg 14" />
           </div>
         </article>
       </section>

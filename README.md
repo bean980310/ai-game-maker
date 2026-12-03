@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 8 — 대사 검색 · 일괄 편집 · 전투 밸런스 · 매니페스트**
+현재 단계: **Production Beta · Sprint 9 — 검색 필터 · 덱 통계 · 적 편집기 · 매니페스트 로더**
 
 ## 구성
 
@@ -451,6 +451,18 @@ pnpm test:e2e
   `validateExtensionRegistry`를 추가하고, JSON Schema(`schema/extension.schema.json`)를
   제공합니다. 시스템 탭에 레지스트리 유효성(`4/4 valid`)이 표시됩니다.
 
+## Production Beta · Sprint 9 (검색 & 데이터 작업)
+
+- **검색 범위/최근 항목**: 프로젝트 검색에 `전체/엔티티/플로우/대사/노드/에셋`
+  필터 칩과 최근 선택 항목(최대 8개, localStorage)을 추가했습니다.
+- **덱 통계**: 덱 편집기에 카드 수/고유 수/평균 비용/평균 공격·체력, 마나 커브,
+  정의가 없는 카드 id 경고를 표시합니다.
+- **RPG 적 편집기**: `rpg.enemy` 엔티티로 커스텀 적(HP/공격/방어/XP)을 만들고
+  바로 전투를 시작할 수 있습니다. 밸런스 시뮬레이션에서도 적을 선택할 수 있습니다.
+- **확장 매니페스트 로더(검증 전용)**: 앱 데이터의 `extensions/*.json`을 읽어
+  JSON/크기(256KB)/개수(100개)를 검사하고, 스튜디오의 검증기로 필드/패턴을 확인합니다.
+  **코드는 실행하지 않습니다.**
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -700,9 +712,17 @@ Production Beta Sprint 8:
 - [x] 확장 매니페스트 검증기 + JSON Schema + 레지스트리 유효성 표시
 - [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 20 · kit-trpg 11 · kit-rpg 12 · extensions 6 · python 25 · rust 34 (+3 integration) · e2e 13
 
+Production Beta Sprint 9:
+
+- [x] 검색 범위 필터 + 최근 항목(localStorage, 최대 8개)
+- [x] 덱 통계(마나 커브/평균 비용/총 스탯/누락 id)
+- [x] RPG 커스텀 적 편집기 + 적 선택 전투/시뮬레이션
+- [x] 외부 확장 매니페스트 스캔/검증 (검증 전용, 코드 실행 없음)
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 22 · kit-trpg 11 · kit-rpg 14 · extensions 6 · python 25 · rust 36 (+3 integration) · e2e 15
+
 ## 참고
 
 - 코드 서명 인증서가 없어 내부 베타는 ad-hoc 서명으로 배포됩니다. 노타리제이션은 인증서 확보 후 추가합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 9 — 검색 필터/최근 항목, 카드 덱 통계, RPG 적 편집기, 확장 매니페스트 로더(검증 전용).
+- 다음: Sprint 10 — 검색 결과 하이라이트/정렬, 덱 프리셋, RPG 적 그룹/난이도, 확장 매니페스트 가져오기 UI.

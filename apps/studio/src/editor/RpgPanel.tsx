@@ -1,10 +1,14 @@
 import {
+  RPG_ENEMY_COMPONENT,
   RPG_SESSION_COMPONENT,
   createRpgRuntime,
+  createRpgState,
+  readRpgEnemy,
   readRpgSession,
   selectRpgView,
   simulateRpgBattles,
   snapshotRpgView,
+  type RpgEnemy,
   type RpgSessionSnapshot,
   type RpgSimulationResult,
   type RpgView,
@@ -33,6 +37,8 @@ export function RpgPanel({
   const [view, setView] = useState<RpgView | null>(null);
   const [showSessions, setShowSessions] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
+  const [showEnemies, setShowEnemies] = useState(false);
+  const [simEnemyId, setSimEnemyId] = useState("default");
   const [simBusy, setSimBusy] = useState(false);
   const [simReport, setSimReport] = useState<RpgSimulationResult | null>(null);
 
@@ -65,16 +71,115 @@ export function RpgPanel({
       } => entry.snapshot !== null,
     );
 
+  const enemies = project.entities
+    .filter((entity) => entity.kind === "rpg.enemy")
+    .map((entity) => ({ entity, enemy: readRpgEnemy(entity) }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        entity: (typeof project.entities)[number];
+        enemy: RpgEnemy;
+      } => entry.enemy !== null,
+    );
+
+  const selectedSimEnemy = enemies.find((entry) => entry.entity.id === simEnemyId)?.enemy;
+
   const runSimulation = () => {
     setSimBusy(true);
     setTimeout(() => {
       try {
-        setSimReport(simulateRpgBattles({ games: 200, seed: 20260101 }));
+        setSimReport(
+          simulateRpgBattles({
+            games: 200,
+            seed: 20260101,
+            enemy: selectedSimEnemy,
+          }),
+        );
       } finally {
         setSimBusy(false);
       }
     }, 20);
   };
+
+  const addEnemy = () => {
+    onUpdate((draft) => {
+      let index = 1;
+      while (draft.entities.some((entity) => entity.id === `enemy-${index}`)) {
+        index += 1;
+      }
+      draft.entities.push({
+        id: `enemy-${index}`,
+        kind: "rpg.enemy",
+        name: "새 적",
+        tags: [],
+        components: {
+          [RPG_ENEMY_COMPONENT]: {
+            hp: 20,
+            maxHp: 20,
+            attack: 5,
+            defense: 1,
+            xp: 10,
+          },
+        },
+      });
+    }, "rpg:enemy:add");
+  };
+
+  const updateEnemy = (entity: (typeof project.entities)[number], patch: Partial<RpgEnemy>) => {
+    onUpdate((draft) => {
+      const target = draft.entities.find((candidate) => candidate.id === entity.id);
+      if (!target) return;
+      const current = readRpgEnemy(target);
+      if (!current) return;
+      const next = { ...current, ...patch };
+      target.components[RPG_ENEMY_COMPONENT] = {
+        hp: next.hp,
+        maxHp: next.maxHp,
+        attack: next.attack,
+        defense: next.defense,
+        xp: next.xp,
+      };
+    }, `rpg:${entity.id}:enemy`);
+  };
+
+  const renameEnemy = (entity: (typeof project.entities)[number], name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    onUpdate((draft) => {
+      const target = draft.entities.find((candidate) => candidate.id === entity.id);
+      if (target) target.name = trimmed;
+    }, `rpg:${entity.id}:name`);
+  };
+
+  const deleteEnemy = async (entity: (typeof project.entities)[number]) => {
+    if (!(await confirmAction(`"${entity.name}" 적을 삭제할까요?`))) return;
+    onUpdate((draft) => {
+      draft.entities = draft.entities.filter((candidate) => candidate.id !== entity.id);
+    }, `rpg:${entity.id}:delete`);
+  };
+
+  const startBattleWith = useCallback(
+    (enemy: RpgEnemy) => {
+      const base = createRpgState();
+      const session: RpgSessionSnapshot = {
+        status: "battle",
+        turn: 1,
+        player: base.player,
+        enemy,
+        inventory: base.inventory,
+        log: [`${enemy.name}와의 전투 시작`],
+      };
+      const { kernel } = createRpgRuntime({
+        seed: Math.floor(Math.random() * 1_000_000),
+        session,
+      });
+      kernelRef.current = kernel;
+      publish();
+      setShowEnemies(false);
+    },
+    [publish],
+  );
 
   const saveSession = () => {
     if (!view) return;
@@ -165,6 +270,13 @@ export function RpgPanel({
           <button
             type="button"
             className="toolbar-button"
+            onClick={() => setShowEnemies((open) => !open)}
+          >
+            적 편집 ({enemies.length})
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
             onClick={() => setShowSimulation((open) => !open)}
           >
             밸런스
@@ -175,20 +287,143 @@ export function RpgPanel({
         </div>
       </div>
 
+      {showEnemies && (
+        <section className="enemy-editor">
+          <div className="deck-editor-head">
+            <h4>
+              적 편집 <span className="count">{enemies.length}</span>
+            </h4>
+            <button type="button" className="toolbar-button" onClick={addEnemy}>
+              새 적
+            </button>
+          </div>
+          {enemies.length === 0 ? (
+            <p className="card-note">
+              커스텀 적을 만들어 전투와 밸런스 시뮬레이션에 사용할 수 있습니다.
+            </p>
+          ) : (
+            <div className="enemy-list">
+              {enemies.map(({ entity, enemy }) => (
+                <div key={entity.id} className="enemy-row">
+                  <input
+                    key={`${entity.id}:name`}
+                    className="text-input enemy-name"
+                    defaultValue={entity.name}
+                    onBlur={(event) => renameEnemy(entity, event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                  />
+                  <label>
+                    HP
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={1}
+                      max={9999}
+                      value={enemy.maxHp}
+                      onChange={(event) => {
+                        const maxHp = Math.max(1, Number(event.target.value) || 1);
+                        updateEnemy(entity, { maxHp, hp: maxHp });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    공격
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      max={999}
+                      value={enemy.attack}
+                      onChange={(event) =>
+                        updateEnemy(entity, {
+                          attack: Math.max(0, Number(event.target.value) || 0),
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    방어
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      max={999}
+                      value={enemy.defense}
+                      onChange={(event) =>
+                        updateEnemy(entity, {
+                          defense: Math.max(0, Number(event.target.value) || 0),
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    XP
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      max={100000}
+                      value={enemy.xp}
+                      onChange={(event) =>
+                        updateEnemy(entity, {
+                          xp: Math.max(0, Number(event.target.value) || 0),
+                        })
+                      }
+                    />
+                  </label>
+                  <div className="session-actions">
+                    <button
+                      type="button"
+                      className="toolbar-button"
+                      onClick={() => startBattleWith(enemy)}
+                    >
+                      전투
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => void deleteEnemy(entity)}
+                    >
+                      삭제
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {showSimulation && (
         <section className="sim-panel">
           <div className="deck-editor-head">
             <h4>
               전투 시뮬레이션 <span className="count">200 battles</span>
             </h4>
-            <button
-              type="button"
-              className="toolbar-button primary"
-              disabled={simBusy}
-              onClick={runSimulation}
-            >
-              {simBusy ? "계산 중…" : "실행"}
-            </button>
+            <div className="campaign-add">
+              <select
+                className="select-input"
+                value={simEnemyId}
+                onChange={(event) => setSimEnemyId(event.target.value)}
+              >
+                <option value="default">기본 슬라임</option>
+                {enemies.map(({ entity, enemy }) => (
+                  <option key={entity.id} value={entity.id}>
+                    {enemy.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="toolbar-button primary"
+                disabled={simBusy}
+                onClick={runSimulation}
+              >
+                {simBusy ? "계산 중…" : "실행"}
+              </button>
+            </div>
           </div>
           {simReport ? (
             <>

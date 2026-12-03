@@ -44,7 +44,7 @@ fn write_export(dir: &Path, name: &str, html: &str) -> Result<PathBuf, String> {
     Ok(file)
 }
 
-fn open_path(path: &Path) -> Result<(), String> {
+pub(crate) fn open_path(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let opener = "open";
     #[cfg(target_os = "windows")]

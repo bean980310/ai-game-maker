@@ -1,4 +1,5 @@
 import {
+  analyzeDeck,
   collectCardDefinitions,
   createTcgRuntime,
   getTcgResource,
@@ -54,6 +55,9 @@ export function TcgPanel({
   useEffect(() => {
     definitionsRef.current = definitions;
   }, [definitions]);
+
+  const deckStats = useMemo(() => analyzeDeck(definitions, deck), [definitions, deck]);
+  const curveMax = Math.max(1, ...Object.values(deckStats.manaCurve));
 
   const assetById = useMemo(
     () => new Map(project.assets.map((asset) => [asset.id, asset])),
@@ -431,6 +435,42 @@ export function TcgPanel({
               적용 후 새 게임
             </button>
           </div>
+          <div className="deck-stats">
+            <span>
+              <strong>{deckStats.cards}</strong> cards
+            </span>
+            <span>
+              <strong>{deckStats.unique}</strong> unique
+            </span>
+            <span>
+              <strong>{deckStats.averageCost}</strong> avg cost
+            </span>
+            <span>
+              <strong>
+                {deckStats.averageAttack}/{deckStats.averageHealth}
+              </strong>{" "}
+              avg atk/hp
+            </span>
+          </div>
+          <div className="mana-curve" aria-label="마나 커브">
+            {["0", "1", "2", "3", "4", "5", "6", "7+"].map((key) => {
+              const count = deckStats.manaCurve[key] ?? 0;
+              return (
+                <div key={key} className="curve-col" title={`${key} cost: ${count}`}>
+                  <div
+                    className="curve-bar"
+                    style={{ height: `${(count / curveMax) * 100}%` }}
+                  />
+                  <span>{key}</span>
+                </div>
+              );
+            })}
+          </div>
+          {deckStats.missing.length > 0 && (
+            <p className="generation-error">
+              덱에 없는 카드 id가 있습니다: {deckStats.missing.join(", ")}
+            </p>
+          )}
           <div className="deck-grid">
             {Object.values(definitions).map((definition) => {
               const count = deck.filter((id) => id === definition.id).length;
