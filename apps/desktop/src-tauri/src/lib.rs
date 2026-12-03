@@ -95,6 +95,7 @@ pub fn run() {
             projects::project_unlock,
             projects::project_copy_assets,
             export::export_project,
+            export::export_search_results,
             export::open_export,
             diagnostics::diagnostics_info,
             diagnostics::diagnostics_log,
@@ -102,6 +103,7 @@ pub fn run() {
             extensions::extensions_scan,
             extensions::extensions_open_dir,
             extensions::extensions_import,
+            extensions::extensions_delete,
             updates::update_check,
             updates::update_install
         ])

@@ -6,10 +6,12 @@ import {
   readRpgEnemyDefinition,
   readRpgSession,
   selectRpgView,
+  simulateEnemySet,
   simulateRpgBattles,
   snapshotRpgView,
   type RpgDifficulty,
   type RpgEnemy,
+  type RpgEnemyBatchResult,
   type RpgEnemyDefinition,
   type RpgSessionSnapshot,
   type RpgSimulationResult,
@@ -42,6 +44,8 @@ export function RpgPanel({
   const [showEnemies, setShowEnemies] = useState(false);
   const [simEnemyId, setSimEnemyId] = useState("default");
   const [simBusy, setSimBusy] = useState(false);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchReport, setBatchReport] = useState<RpgEnemyBatchResult[] | null>(null);
   const [simReport, setSimReport] = useState<RpgSimulationResult | null>(null);
 
   const publish = useCallback(() => {
@@ -100,6 +104,23 @@ export function RpgPanel({
         );
       } finally {
         setSimBusy(false);
+      }
+    }, 20);
+  };
+
+  const runEnemyBatch = () => {
+    if (enemies.length === 0) return;
+    setBatchBusy(true);
+    setTimeout(() => {
+      try {
+        setBatchReport(
+          simulateEnemySet(
+            enemies.map((entry) => entry.enemy),
+            { games: 100, seed: 20260101 },
+          ),
+        );
+      } finally {
+        setBatchBusy(false);
       }
     }, 20);
   };
@@ -302,9 +323,19 @@ export function RpgPanel({
             <h4>
               적 편집 <span className="count">{enemies.length}</span>
             </h4>
-            <button type="button" className="toolbar-button" onClick={addEnemy}>
-              새 적
-            </button>
+            <div className="campaign-add">
+              <button
+                type="button"
+                className="toolbar-button"
+                disabled={enemies.length === 0 || batchBusy}
+                onClick={runEnemyBatch}
+              >
+                {batchBusy ? "계산 중…" : "전체 시뮬레이션"}
+              </button>
+              <button type="button" className="toolbar-button" onClick={addEnemy}>
+                새 적
+              </button>
+            </div>
           </div>
           {enemies.length === 0 ? (
             <p className="card-note">
@@ -426,6 +457,36 @@ export function RpgPanel({
                 </div>
               ))}
             </div>
+          )}
+          {batchReport && batchReport.length > 0 && (
+            <table className="batch-table">
+              <thead>
+                <tr>
+                  <th>그룹</th>
+                  <th>적</th>
+                  <th>난이도</th>
+                  <th>승률</th>
+                  <th>평균 턴</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...batchReport]
+                  .sort(
+                    (left, right) =>
+                      (left.enemy.group ?? "").localeCompare(right.enemy.group ?? "") ||
+                      left.enemy.name.localeCompare(right.enemy.name),
+                  )
+                  .map(({ enemy, result }) => (
+                    <tr key={enemy.id}>
+                      <td>{enemy.group || "—"}</td>
+                      <td>{enemy.name}</td>
+                      <td>{enemy.tier ?? "normal"}</td>
+                      <td>{((result.wins / result.games) * 100).toFixed(1)}%</td>
+                      <td>{result.averageTurns}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
           )}
         </section>
       )}

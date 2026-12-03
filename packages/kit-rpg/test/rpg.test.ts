@@ -10,6 +10,7 @@ import {
   readRpgEnemy,
   readRpgSession,
   selectRpgView,
+  simulateEnemySet,
   simulateRpgBattles,
   snapshotRpgView,
   type RpgRuntime,
@@ -260,5 +261,42 @@ describe("rpg enemy definitions", () => {
     expect(enemy?.tier).toBe("hard");
     expect(enemy?.group).toBe("동굴");
     expect(enemy?.name).toBe("동굴 거미");
+  });
+});
+
+describe("enemy set simulation", () => {
+  it("summarizes each enemy independently", () => {
+    const reports = simulateEnemySet(
+      [
+        {
+          id: "easy",
+          name: "슬라임",
+          hp: 1,
+          maxHp: 1,
+          attack: 0,
+          defense: 0,
+          xp: 1,
+          group: "숲",
+          tier: "easy",
+        },
+        {
+          id: "hard",
+          name: "용",
+          hp: 9999,
+          maxHp: 9999,
+          attack: 999,
+          defense: 999,
+          xp: 999,
+          group: "동굴",
+          tier: "boss",
+        },
+      ],
+      { games: 4, seed: 5 },
+    );
+    expect(reports).toHaveLength(2);
+    expect(reports[0]?.result.wins).toBe(4);
+    expect(reports[0]?.enemy.group).toBe("숲");
+    expect(reports[1]?.result.losses).toBe(4);
+    expect(reports[1]?.enemy.tier).toBe("boss");
   });
 });

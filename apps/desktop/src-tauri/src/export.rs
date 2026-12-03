@@ -59,6 +59,45 @@ pub(crate) fn open_path(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+const MAX_SEARCH_EXPORT_BYTES: usize = 2 * 1024 * 1024;
+
+fn write_search_export(destination: &Path, content: &str) -> Result<PathBuf, String> {
+    let extension = destination
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !matches!(extension.as_str(), "md" | "json" | "txt") {
+        return Err("search export must be .md, .json or .txt".to_string());
+    }
+    if content.len() > MAX_SEARCH_EXPORT_BYTES {
+        return Err("search export is larger than 2 MiB".to_string());
+    }
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("create {}: {error}", parent.display()))?;
+    }
+    let temp = PathBuf::from(format!(
+        "{}.tmp-{}",
+        destination.display(),
+        std::process::id()
+    ));
+    fs::write(&temp, content).map_err(|error| format!("write {}: {error}", temp.display()))?;
+    fs::rename(&temp, destination)
+        .map_err(|error| format!("rename {}: {error}", destination.display()))?;
+    Ok(destination.to_path_buf())
+}
+
+#[tauri::command]
+pub fn export_search_results(destination: String, content: String) -> Result<String, String> {
+    let path = write_search_export(Path::new(&destination), &content)?;
+    crate::diagnostics::log(
+        "info",
+        &format!("exported search results to {}", path.display()),
+    );
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 pub fn export_project(app: tauri::AppHandle, html: String, name: String) -> Result<String, String> {
     let dir = app
@@ -118,6 +157,21 @@ mod tests {
             .and_then(|name| name.to_str())
             .unwrap_or("")
             .starts_with("demo-game-"));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn writes_search_exports_with_allowed_extensions() {
+        let dir = temp_dir("search");
+        let path = dir.join("results.md");
+        write_search_export(&path, "# results").expect("write");
+        assert_eq!(fs::read_to_string(&path).expect("read"), "# results");
+
+        let json = dir.join("results.json");
+        write_search_export(&json, "[]").expect("json");
+        assert!(json.is_file());
+
+        assert!(write_search_export(&dir.join("results.exe"), "x").is_err());
         fs::remove_dir_all(&dir).ok();
     }
 

@@ -109,3 +109,28 @@ export function simulateRpgBattles(options: RpgSimulationOptions = {}): RpgSimul
     itemsUsed,
   };
 }
+
+export interface RpgEnemyBatchEntry extends RpgEnemy {
+  tier?: string;
+  group?: string;
+}
+
+export interface RpgEnemyBatchResult {
+  enemy: RpgEnemyBatchEntry;
+  result: RpgSimulationResult;
+}
+
+/** Runs the same greedy simulation for each enemy, with per-enemy seeds. */
+export function simulateEnemySet(
+  enemies: readonly RpgEnemyBatchEntry[],
+  options: { games?: number; seed?: number } = {},
+): RpgEnemyBatchResult[] {
+  return enemies.map((enemy, index) => ({
+    enemy,
+    result: simulateRpgBattles({
+      games: options.games ?? 100,
+      seed: (options.seed ?? 1) + index * 7919,
+      enemy,
+    }),
+  }));
+}

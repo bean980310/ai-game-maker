@@ -1,6 +1,8 @@
 import { searchProject, type ProjectSearchResult } from "@aigm/project";
 import type { Project } from "@aigm/schema";
+import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { exportSearchResults } from "../lib/searchExport";
 import type { Selection } from "./useProjectEditor";
 
 type SearchScope = "all" | "entity" | "flow" | "dialogue" | "node" | "asset";
@@ -137,6 +139,12 @@ export function ProjectSearch({
   const [sort, setSort] = useState<SearchSort>("relevance");
   const [recent, setRecent] = useState<ProjectSearchResult[]>([]);
   const [active, setActive] = useState(0);
+  const [exportState, setExportState] = useState<
+    | { state: "idle" }
+    | { state: "working" }
+    | { state: "saved"; path: string }
+    | { state: "error"; message: string }
+  >({ state: "idle" });
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -163,6 +171,19 @@ export function ProjectSearch({
   }, [query]);
 
   if (!open) return null;
+
+  const exportResults = async () => {
+    setExportState({ state: "working" });
+    try {
+      const path = await exportSearchResults(items, { query, scope });
+      setExportState(path ? { state: "saved", path } : { state: "idle" });
+    } catch (error) {
+      setExportState({
+        state: "error",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
 
   const choose = (item: ProjectSearchResult | undefined) => {
     if (!item) return;
@@ -248,7 +269,25 @@ export function ProjectSearch({
           ))}
         </ul>
 
-        <p className="search-hint">↑↓ 이동 · Enter 열기 · Esc 닫기</p>
+        <div className="search-footer">
+          <p className="search-hint">↑↓ 이동 · Enter 열기 · Esc 닫기</p>
+          {isTauri() && (
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={items.length === 0 || exportState.state === "working"}
+              onClick={() => void exportResults()}
+            >
+              {exportState.state === "working" ? "내보내는 중…" : "결과 내보내기"}
+            </button>
+          )}
+        </div>
+        {exportState.state === "saved" && (
+          <p className="card-note">저장됨: {exportState.path}</p>
+        )}
+        {exportState.state === "error" && (
+          <p className="generation-error">{exportState.message}</p>
+        )}
       </div>
     </>
   );

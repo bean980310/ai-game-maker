@@ -5,6 +5,7 @@ import {
   STARTER_DECK,
   analyzeDeck,
   assessCard,
+  compareDecks,
   readDeckPreset,
   assessCards,
   collectCardDefinitions,
@@ -423,5 +424,21 @@ describe("deck presets", () => {
       }),
     ).toBeNull();
     expect(readDeckPreset({ id: "x", name: "x" })).toBeNull();
+  });
+});
+
+describe("deck comparison", () => {
+  it("diffs duplicate counts and totals", () => {
+    const comparison = compareDecks(
+      STARTER_CARDS,
+      ["scout", "scout", "guard"],
+      ["scout", "striker", "striker"],
+    );
+    const scout = comparison.rows.find((row) => row.id === "scout");
+    expect(scout).toMatchObject({ left: 2, right: 1, delta: -1 });
+    const striker = comparison.rows.find((row) => row.id === "striker");
+    expect(striker).toMatchObject({ left: 0, right: 2, delta: 2 });
+    expect(comparison.left.cards).toBe(3);
+    expect(comparison.right.cards).toBe(3);
   });
 });

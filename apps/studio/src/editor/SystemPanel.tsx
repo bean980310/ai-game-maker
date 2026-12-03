@@ -25,7 +25,9 @@ import {
 import { AssetIntegrityCard } from "./AssetIntegrityCard";
 import { DiagnosticsCard } from "./DiagnosticsCard";
 import { validateExternalManifests, type ValidatedExternalManifest } from "../lib/extensions";
+import { confirmAction } from "../lib/dialogs";
 import {
+  deleteExternalManifest,
   importExtensionManifest,
   openExtensionsDir,
   scanExternalManifests,
@@ -577,6 +579,43 @@ export function SystemPanel({
                   <span>
                     {item.ok ? `valid · ${item.manifest?.id ?? "?"}` : item.errors.join(" · ")}
                   </span>
+                  <div className="manifest-actions">
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => {
+                        void importExtensionManifest(item.file)
+                          .then((file) => {
+                            if (file) return runExtensionScan();
+                          })
+                          .catch(() => {});
+                      }}
+                    >
+                      교체
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => {
+                        void (async () => {
+                          if (
+                            !(await confirmAction(`"${item.file}" 매니페스트를 삭제할까요?`))
+                          ) {
+                            return;
+                          }
+                          await deleteExternalManifest(item.file);
+                          await runExtensionScan();
+                        })().catch((error: unknown) => {
+                          setScanState({
+                            state: "error",
+                            message: error instanceof Error ? error.message : String(error),
+                          });
+                        });
+                      }}
+                    >
+                      삭제
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -604,8 +643,8 @@ export function SystemPanel({
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 39 project" />
-            <DetailRow label="kit" value="vn 10 · tcg 24" />
-            <DetailRow label="kits" value="trpg 11 · rpg 16" />
+            <DetailRow label="kit" value="vn 10 · tcg 25" />
+            <DetailRow label="kits" value="trpg 11 · rpg 17" />
           </div>
         </article>
       </section>

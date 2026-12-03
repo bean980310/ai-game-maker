@@ -44,7 +44,7 @@ export function validateExternalManifests(
   return validated;
 }
 
-export async function importExtensionManifest(): Promise<string | null> {
+export async function importExtensionManifest(overwrite?: string): Promise<string | null> {
   const source = await open({
     title: "확장 매니페스트 가져오기",
     directory: false,
@@ -52,5 +52,12 @@ export async function importExtensionManifest(): Promise<string | null> {
     filters: [{ name: "JSON", extensions: ["json"] }],
   });
   if (typeof source !== "string") return null;
-  return invoke<string>("extensions_import", { source });
+  return invoke<string>("extensions_import", {
+    source,
+    overwrite: overwrite ?? null,
+  });
+}
+
+export function deleteExternalManifest(file: string): Promise<void> {
+  return invoke<void>("extensions_delete", { file });
 }

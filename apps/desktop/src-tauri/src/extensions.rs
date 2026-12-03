@@ -109,7 +109,14 @@ fn sanitize_manifest_name(name: &str) -> String {
     format!("{base}.json")
 }
 
-fn import_manifest(source: &Path, dir: &Path) -> Result<String, String> {
+fn validate_manifest_file_name(file: &str) -> Result<(), String> {
+    if file.is_empty() || file.contains('/') || file.contains('\\') || !file.ends_with(".json") {
+        return Err(format!("invalid manifest file name: {file}"));
+    }
+    Ok(())
+}
+
+fn import_manifest(source: &Path, dir: &Path, overwrite: Option<&str>) -> Result<String, String> {
     if !source.is_file() {
         return Err(format!("manifest not found: {}", source.display()));
     }
@@ -131,14 +138,24 @@ fn import_manifest(source: &Path, dir: &Path) -> Result<String, String> {
         .file_name()
         .and_then(|value| value.to_str())
         .unwrap_or("extension.json");
-    let safe = sanitize_manifest_name(name);
-    let stem = safe.trim_end_matches(".json").to_string();
-    let mut target = dir.join(&safe);
-    let mut index = 2;
-    while target.exists() {
-        target = dir.join(format!("{stem}-{index}.json"));
-        index += 1;
-    }
+    let target = if let Some(existing) = overwrite {
+        validate_manifest_file_name(existing)?;
+        let target = dir.join(existing);
+        if !target.is_file() {
+            return Err(format!("manifest not found: {existing}"));
+        }
+        target
+    } else {
+        let safe = sanitize_manifest_name(name);
+        let stem = safe.trim_end_matches(".json").to_string();
+        let mut target = dir.join(&safe);
+        let mut index = 2;
+        while target.exists() {
+            target = dir.join(format!("{stem}-{index}.json"));
+            index += 1;
+        }
+        target
+    };
     fs::write(&target, text).map_err(|error| format!("write {}: {error}", target.display()))?;
     Ok(target
         .file_name()
@@ -151,11 +168,39 @@ fn import_manifest(source: &Path, dir: &Path) -> Result<String, String> {
 pub fn extensions_import<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     source: String,
+    overwrite: Option<String>,
 ) -> Result<String, String> {
     let dir = extensions_dir(&app)?;
-    let file = import_manifest(Path::new(&source), &dir)?;
+    let file = import_manifest(Path::new(&source), &dir, overwrite.as_deref())?;
     crate::diagnostics::log("info", &format!("imported extension manifest {file}"));
     Ok(file)
+}
+
+fn delete_manifest(dir: &Path, file: &str) -> Result<(), String> {
+    validate_manifest_file_name(file)?;
+    let target = dir.join(file);
+    if !target.is_file() {
+        return Err(format!("manifest not found: {file}"));
+    }
+    let dir =
+        fs::canonicalize(dir).map_err(|error| format!("resolve {}: {error}", dir.display()))?;
+    let target = fs::canonicalize(&target)
+        .map_err(|error| format!("resolve {}: {error}", target.display()))?;
+    if !target.starts_with(&dir) {
+        return Err("refusing to delete a file outside the extensions directory".to_string());
+    }
+    fs::remove_file(&target).map_err(|error| format!("delete {}: {error}", target.display()))
+}
+
+#[tauri::command]
+pub fn extensions_delete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    file: String,
+) -> Result<(), String> {
+    let dir = extensions_dir(&app)?;
+    delete_manifest(&dir, &file)?;
+    crate::diagnostics::log("info", &format!("deleted extension manifest {file}"));
+    Ok(())
 }
 
 #[tauri::command]
@@ -217,11 +262,18 @@ mod tests {
         let dir = temp_dir("import");
         let source = dir.join("source.json");
         fs::write(&source, r#"{"id":"kit","name":"Kit"}"#).expect("source");
-        let first = import_manifest(&source, &dir.join("extensions")).expect("first");
-        let second = import_manifest(&source, &dir.join("extensions")).expect("second");
+        let first = import_manifest(&source, &dir.join("extensions"), None).expect("first");
+        let second = import_manifest(&source, &dir.join("extensions"), None).expect("second");
         assert_eq!(first, "source.json");
         assert_ne!(second, first);
         assert!(dir.join("extensions").join("source.json").is_file());
+
+        let replaced = import_manifest(&source, &dir.join("extensions"), Some("source.json"))
+            .expect("overwrite");
+        assert_eq!(replaced, "source.json");
+        delete_manifest(&dir.join("extensions"), "source.json").expect("delete");
+        assert!(!dir.join("extensions").join("source.json").exists());
+        assert!(delete_manifest(&dir.join("extensions"), "../source.json").is_err());
         fs::remove_dir_all(&dir).ok();
     }
 
@@ -230,7 +282,7 @@ mod tests {
         let dir = temp_dir("import-bad");
         let source = dir.join("bad.json");
         fs::write(&source, "{ nope").expect("source");
-        assert!(import_manifest(&source, &dir.join("extensions")).is_err());
+        assert!(import_manifest(&source, &dir.join("extensions"), None).is_err());
         fs::remove_dir_all(&dir).ok();
     }
 

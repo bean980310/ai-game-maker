@@ -2,6 +2,7 @@ import {
   TCG_DECK_COMPONENT,
   analyzeDeck,
   collectCardDefinitions,
+  compareDecks,
   createTcgRuntime,
   getTcgResource,
   readDeckPreset,
@@ -46,6 +47,8 @@ export function TcgPanel({
   const [simReport, setSimReport] = useState<TcgSimulationResult | null>(null);
   const [presetName, setPresetName] = useState("");
   const [presetError, setPresetError] = useState<string | null>(null);
+  const [compareLeft, setCompareLeft] = useState("current");
+  const [compareRight, setCompareRight] = useState("current");
 
   const deck = project.settings.kits.tcg.playerDeck;
   const deckRef = useRef(deck);
@@ -116,6 +119,12 @@ export function TcgPanel({
       draft.entities = draft.entities.filter((candidate) => candidate.id !== entity.id);
     }, `tcg:${entity.id}:delete`);
   };
+
+  const deckFor = (value: string): string[] => {
+    if (value === "current") return deck;
+    return presets.find((entry) => entry.entity.id === value)?.preset.cards ?? deck;
+  };
+  const comparison = compareDecks(definitions, deckFor(compareLeft), deckFor(compareRight));
 
   const assetById = useMemo(
     () => new Map(project.assets.map((asset) => [asset.id, asset])),
@@ -626,6 +635,68 @@ export function TcgPanel({
               </ul>
             )}
           </div>
+
+          {presets.length > 0 && (
+            <div className="deck-compare">
+              <div className="deck-editor-head">
+                <h4>프리셋 비교</h4>
+                <div className="campaign-add">
+                  <select
+                    className="select-input"
+                    aria-label="비교 A"
+                    value={compareLeft}
+                    onChange={(event) => setCompareLeft(event.target.value)}
+                  >
+                    <option value="current">현재 덱</option>
+                    {presets.map(({ entity, preset }) => (
+                      <option key={entity.id} value={entity.id}>
+                        {preset.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="select-input"
+                    aria-label="비교 B"
+                    value={compareRight}
+                    onChange={(event) => setCompareRight(event.target.value)}
+                  >
+                    <option value="current">현재 덱</option>
+                    {presets.map(({ entity, preset }) => (
+                      <option key={entity.id} value={entity.id}>
+                        {preset.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <table className="compare-table">
+                <thead>
+                  <tr>
+                    <th>카드</th>
+                    <th>A</th>
+                    <th>B</th>
+                    <th>Δ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {comparison.rows.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.name}</td>
+                      <td>{row.left}</td>
+                      <td>{row.right}</td>
+                      <td className={row.delta === 0 ? "" : row.delta > 0 ? "up" : "down"}>
+                        {row.delta > 0 ? `+${row.delta}` : row.delta}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="card-note">
+                A: {comparison.left.cards}장 · 평균 {comparison.left.averageCost} · B:{" "}
+                {comparison.right.cards}장 · 평균 {comparison.right.averageCost}
+              </p>
+            </div>
+          )}
 
           <p className="inspector-hint">
             덱은 프로젝트 설정에 저장됩니다. 최소 5장이 필요하며, AI 상대도 같은 덱을

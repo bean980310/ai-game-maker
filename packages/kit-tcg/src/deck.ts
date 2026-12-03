@@ -92,3 +92,48 @@ export function analyzeDeck(
     missing: [...new Set(missing)],
   };
 }
+
+export interface DeckComparisonRow {
+  id: string;
+  name: string;
+  left: number;
+  right: number;
+  delta: number;
+}
+
+export interface DeckComparison {
+  left: DeckStats;
+  right: DeckStats;
+  rows: DeckComparisonRow[];
+}
+
+function count(deck: readonly string[], id: string): number {
+  return deck.reduce((total, entry) => total + (entry === id ? 1 : 0), 0);
+}
+
+/** Compares two deck lists (including duplicate counts) by card id. */
+export function compareDecks(
+  definitions: Record<string, CardDefinition>,
+  left: readonly string[],
+  right: readonly string[],
+): DeckComparison {
+  const ids = new Set([...left, ...right].filter((id) => definitions[id] !== undefined));
+  const rows = [...ids]
+    .map((id) => {
+      const leftCount = count(left, id);
+      const rightCount = count(right, id);
+      return {
+        id,
+        name: definitions[id]?.name ?? id,
+        left: leftCount,
+        right: rightCount,
+        delta: rightCount - leftCount,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    left: analyzeDeck(definitions, left),
+    right: analyzeDeck(definitions, right),
+    rows,
+  };
+}

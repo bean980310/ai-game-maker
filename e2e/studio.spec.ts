@@ -258,6 +258,9 @@ test.describe("RPG enemies", () => {
     await row.getByPlaceholder("그룹").blur();
     await row.getByLabel("테스트 골렘 난이도").selectOption("boss");
     await expect(row.locator(".tier-boss")).toBeVisible();
+    await page.getByRole("button", { name: "전체 시뮬레이션", exact: true }).click();
+    await expect(page.locator(".batch-table")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(".batch-table")).toContainText("테스트 골렘");
     await row.getByRole("button", { name: "전투", exact: true }).click();
     await expect(page.locator(".sheet-panel")).toContainText("테스트 골렘");
   });
