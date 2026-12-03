@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 16 — 충돌 일괄 · 스탯 제안 · 템플릿 공유 · 이력 비교**
+현재 단계: **Production Beta · Sprint 17 — 충돌 규칙 · 목표 커브 · 템플릿 라이브러리 · 일괄 롤백**
 
 ## 구성
 
@@ -545,6 +545,18 @@ pnpm test:e2e
 - **클립보드 템플릿 공유**: 사용자 정의 템플릿을 `.md`/`.txt`로 내보내고 가져옵니다.
 - **확장 이력 비교**: 이력 항목의 `이전`/`현재` 매니페스트 JSON을 나란히 비교합니다.
 
+## Production Beta · Sprint 17 (규칙 & 라이브러리)
+
+- **덱 충돌 규칙 저장**: 마지막으로 선택한 충돌 처리(`이름 변경/덮어쓰기/건너뛰기`)를
+  localStorage에 저장해 다음 가져오기의 기본값으로 사용합니다.
+- **난이도 목표 커브**: 적 tier별 목표 승률 구간(easy 80–100%, normal 50–80%,
+  hard 20–50%, boss 0–20%)과 실제 시뮬레이션 승률을 비교해 `적정/너무 쉬움/너무
+  어려움`을 표시합니다.
+- **검색 템플릿 라이브러리**: 여러 사용자 템플릿을 이름과 함께 저장하고,
+  라이브러리 전체를 JSON으로 가져오기/내보내기합니다. 기존 단일 템플릿은 자동
+  마이그레이션됩니다.
+- **이력 일괄 롤백**: 이력 항목을 여러 개 선택해 최신순으로 복원합니다.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -880,9 +892,17 @@ Production Beta Sprint 16:
 - [x] 확장 매니페스트 이력 이전/현재 비교 다이얼로그
 - [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 30 · kit-trpg 11 · kit-rpg 21 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 15
 
+Production Beta Sprint 17:
+
+- [x] 덱 충돌 기본 처리 규칙 저장 (localStorage)
+- [x] 적 난이도 목표 승률 구간 대비 적정/쉬움/어려움 표시
+- [x] 검색 템플릿 라이브러리 (다중 템플릿 + JSON 가져오기/내보내기)
+- [x] 확장 매니페스트 이력 다중 선택 롤백
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 30 · kit-trpg 11 · kit-rpg 22 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 15
+
 ## 참고
 
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 17 — 덱 충돌 규칙 저장, 난이도 목표 커브, 템플릿 라이브러리, 이력 롤백 묶음.
+- 다음: Sprint 18 — 충돌 규칙 프로필, 난이도 커브 목표 편집, 템플릿 공유 링크, 이력 시점 스냅샷.

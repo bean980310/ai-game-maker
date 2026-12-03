@@ -330,6 +330,7 @@ export function SystemPanel({
     before: unknown;
     after: unknown;
   } | null>(null);
+  const [selectedHistory, setSelectedHistory] = useState<Set<number>>(new Set());
 
   const runExtensionScan = useCallback(async () => {
     setScanState({ state: "working" });
@@ -684,6 +685,43 @@ export function SystemPanel({
             </div>
           )}
           {historyMessage && <p className="card-note">{historyMessage}</p>}
+          {history && selectedHistory.size > 0 && (
+            <div className="bulk-bar">
+              <strong>{selectedHistory.size}개 선택</strong>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => {
+                  void (async () => {
+                    const ats = [...selectedHistory].sort((left, right) => right - left);
+                    if (
+                      !(await confirmAction(`${ats.length}개 항목을 최신순으로 복원할까요?`))
+                    ) {
+                      return;
+                    }
+                    for (const at of ats) {
+                      await restoreExtensionHistory(at);
+                    }
+                    await runExtensionScan();
+                    setHistory(await getExtensionHistory());
+                    setSelectedHistory(new Set());
+                    setHistoryMessage(`${ats.length}개 항목을 복원했습니다.`);
+                  })().catch((error: unknown) => {
+                    setHistoryMessage(error instanceof Error ? error.message : String(error));
+                  });
+                }}
+              >
+                선택 복원
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => setSelectedHistory(new Set())}
+              >
+                선택 해제
+              </button>
+            </div>
+          )}
           {history && (
             <ul className="manifest-list">
               {history.length === 0 && (
@@ -694,6 +732,21 @@ export function SystemPanel({
                 .slice(0, 10)
                 .map((entry) => (
                   <li key={`${entry.at}:${entry.file}:${entry.action}`}>
+                    {entry.restorable && (
+                      <input
+                        type="checkbox"
+                        aria-label={`${entry.action} ${entry.file} 선택`}
+                        checked={selectedHistory.has(entry.at)}
+                        onChange={() =>
+                          setSelectedHistory((current) => {
+                            const next = new Set(current);
+                            if (next.has(entry.at)) next.delete(entry.at);
+                            else next.add(entry.at);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
                     <strong>{entry.action}</strong>
                     <span>
                       {entry.file} ·{" "}
@@ -782,7 +835,7 @@ export function SystemPanel({
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 39 project" />
             <DetailRow label="kit" value="vn 10 · tcg 30" />
-            <DetailRow label="kits" value="trpg 11 · rpg 21" />
+            <DetailRow label="kits" value="trpg 11 · rpg 22" />
           </div>
         </article>
       </section>

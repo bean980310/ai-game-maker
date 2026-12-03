@@ -16,6 +16,7 @@ import {
 import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardArt } from "../components/CardArt";
+import { loadConflictResolution, saveConflictResolution } from "../lib/deckImportPrefs";
 import { confirmAction } from "../lib/dialogs";
 import { exportDeckBundle, exportDeckPreset, importDeckPresets } from "../lib/deckSharing";
 import { TcgCardEditor } from "./TcgCardEditor";
@@ -129,9 +130,10 @@ export function TcgPanel({
       setPendingPresets(prepared);
       setPendingSelected(new Set(prepared.map((_, index) => index)));
       const taken = new Set(presets.map((entry) => entry.preset.name));
+      const defaultResolution = loadConflictResolution();
       const resolutions: Record<number, "skip" | "rename" | "overwrite"> = {};
       prepared.forEach((preset, index) => {
-        if (taken.has(preset.name)) resolutions[index] = "rename";
+        if (taken.has(preset.name)) resolutions[index] = defaultResolution;
       });
       setPendingResolutions(resolutions);
       setPresetMessage(null);
@@ -268,6 +270,7 @@ export function TcgPanel({
   };
 
   const setAllResolutions = (resolution: "skip" | "rename" | "overwrite") => {
+    saveConflictResolution(resolution);
     setPendingResolutions(
       Object.fromEntries(pendingConflictIndexes.map((index) => [index, resolution])),
     );
@@ -860,13 +863,15 @@ export function TcgPanel({
                               className="select-input"
                               aria-label={`${preset.name} 충돌 처리`}
                               value={pendingResolutions[index] ?? "rename"}
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                const value = event.target.value as
+                                  "skip" | "rename" | "overwrite";
+                                saveConflictResolution(value);
                                 setPendingResolutions((current) => ({
                                   ...current,
-                                  [index]: event.target.value as
-                                    "skip" | "rename" | "overwrite",
-                                }))
-                              }
+                                  [index]: value,
+                                }));
+                              }}
                             >
                               <option value="rename">이름 바꾸기</option>
                               <option value="overwrite">덮어쓰기</option>

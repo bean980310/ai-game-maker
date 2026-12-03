@@ -3,15 +3,20 @@ import type { Project } from "@aigm/schema";
 import { isTauri } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { confirmAction } from "../lib/dialogs";
 import {
   exportSearchResults,
-  loadCustomTemplate,
-  saveCustomTemplate,
   toClipboardText,
   toPlainText,
   type ClipboardTemplate,
 } from "../lib/searchExport";
-import { exportClipboardTemplate, importClipboardTemplate } from "../lib/templateFiles";
+import { exportTemplateLibrary, importTemplateLibrary } from "../lib/templateFiles";
+import {
+  loadTemplates,
+  newTemplateId,
+  saveTemplates,
+  type SearchTemplate,
+} from "../lib/templateLibrary";
 import type { Selection } from "./useProjectEditor";
 
 type SearchScope = "all" | "entity" | "flow" | "dialogue" | "node" | "asset";
@@ -150,8 +155,11 @@ export function ProjectSearch({
   const [active, setActive] = useState(0);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [copyFormat, setCopyFormat] = useState<"markdown" | "json" | "text">("markdown");
-  const [copyTemplate, setCopyTemplate] = useState<ClipboardTemplate>("default");
-  const [customTemplate, setCustomTemplate] = useState(loadCustomTemplate);
+  const [copyTemplate, setCopyTemplate] = useState("default");
+  const [templates, setTemplates] = useState<SearchTemplate[]>(() => loadTemplates());
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
+    () => loadTemplates()[0]?.id ?? null,
+  );
   const [templateMessage, setTemplateMessage] = useState<string | null>(null);
   const [exportState, setExportState] = useState<
     | { state: "idle" }
@@ -186,6 +194,78 @@ export function ProjectSearch({
 
   if (!open) return null;
 
+  const selectedTemplate =
+    templates.find((template) => template.id === selectedTemplateId) ?? null;
+
+  const updateSelectedTemplate = (patch: Partial<SearchTemplate>) => {
+    if (!selectedTemplateId) return;
+    setTemplates((current) =>
+      current.map((template) =>
+        template.id === selectedTemplateId ? { ...template, ...patch } : template,
+      ),
+    );
+  };
+
+  const addTemplate = () => {
+    const template = {
+      id: newTemplateId(),
+      name: `템플릿 ${templates.length + 1}`,
+      body: "# {{query}}\n결과 {{count}}개\n\n{{list}}",
+    };
+    const next = [...templates, template];
+    setTemplates(next);
+    saveTemplates(next);
+    setSelectedTemplateId(template.id);
+    setCopyTemplate(`custom:${template.id}`);
+    setTemplateMessage(null);
+  };
+
+  const removeTemplate = async () => {
+    if (!selectedTemplateId) return;
+    if (!(await confirmAction("이 템플릿을 삭제할까요?"))) return;
+    const next = templates.filter((template) => template.id !== selectedTemplateId);
+    setTemplates(next);
+    saveTemplates(next);
+    setSelectedTemplateId(next[0]?.id ?? null);
+    if (next.length === 0) setCopyTemplate("default");
+  };
+
+  const importLibrary = async () => {
+    try {
+      const imported = await importTemplateLibrary();
+      if (imported.length === 0) {
+        setTemplateMessage("가져올 템플릿이 없습니다.");
+        return;
+      }
+      if (
+        !(await confirmAction(
+          `${imported.length}개 템플릿을 가져올까요? 같은 id는 덮어씁니다.`,
+        ))
+      ) {
+        return;
+      }
+      const merged = new Map(templates.map((template) => [template.id, template]));
+      for (const template of imported) merged.set(template.id, template);
+      const next = [...merged.values()];
+      setTemplates(next);
+      saveTemplates(next);
+      setSelectedTemplateId(next[0]?.id ?? null);
+      setCopyTemplate(next[0] ? `custom:${next[0].id}` : "default");
+      setTemplateMessage(`${imported.length}개 템플릿을 가져왔습니다.`);
+    } catch (error) {
+      setTemplateMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const exportLibrary = async () => {
+    try {
+      const path = await exportTemplateLibrary(templates);
+      if (path) setTemplateMessage(`저장됨: ${path}`);
+    } catch (error) {
+      setTemplateMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const copyResults = async () => {
     try {
       const meta = { query, scope };
@@ -203,7 +283,14 @@ export function ProjectSearch({
             )
           : copyFormat === "text"
             ? toPlainText(items, meta)
-            : toClipboardText(items, meta, copyTemplate, customTemplate);
+            : toClipboardText(
+                items,
+                meta,
+                copyTemplate.startsWith("custom:")
+                  ? "custom"
+                  : (copyTemplate as ClipboardTemplate),
+                templates.find((template) => template.id === selectedTemplateId)?.body ?? "",
+              );
       await writeText(content);
       setCopyState("copied");
       setTimeout(() => setCopyState("idle"), 1500);
@@ -335,7 +422,11 @@ export function ProjectSearch({
                 <option value="default">기본</option>
                 <option value="compact">간단</option>
                 <option value="report">리포트</option>
-                <option value="custom">사용자 정의</option>
+                {templates.map((template) => (
+                  <option key={template.id} value={`custom:${template.id}`}>
+                    {template.name}
+                  </option>
+                ))}
               </select>
               <button
                 type="button"
@@ -360,54 +451,50 @@ export function ProjectSearch({
             </div>
           )}
         </div>
-        {copyFormat === "markdown" && copyTemplate === "custom" && (
+        {copyFormat === "markdown" && copyTemplate.startsWith("custom:") && (
           <div className="search-template-editor">
+            <div className="search-template-head">
+              <input
+                className="text-input"
+                aria-label="템플릿 이름"
+                value={selectedTemplate?.name ?? ""}
+                onChange={(event) => updateSelectedTemplate({ name: event.target.value })}
+                onBlur={() => saveTemplates(templates)}
+              />
+              <button type="button" className="ghost-button" onClick={addTemplate}>
+                새 템플릿
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => void removeTemplate()}
+              >
+                삭제
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => void importLibrary()}
+              >
+                라이브러리 가져오기
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => void exportLibrary()}
+              >
+                라이브러리 내보내기
+              </button>
+            </div>
             <textarea
               className="text-input"
               aria-label="사용자 템플릿"
-              value={customTemplate}
+              value={selectedTemplate?.body ?? ""}
               placeholder={"# {{query}}\n결과 {{count}}개\n\n{{list}}"}
-              onChange={(event) => setCustomTemplate(event.target.value)}
-              onBlur={(event) => saveCustomTemplate(event.target.value)}
+              onChange={(event) => updateSelectedTemplate({ body: event.target.value })}
+              onBlur={() => saveTemplates(templates)}
             />
             <div className="search-template-actions">
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => {
-                  void importClipboardTemplate()
-                    .then((body) => {
-                      if (body === null) return;
-                      setCustomTemplate(body);
-                      saveCustomTemplate(body);
-                      setTemplateMessage("템플릿을 가져왔습니다.");
-                    })
-                    .catch((error: unknown) => {
-                      setTemplateMessage(
-                        error instanceof Error ? error.message : String(error),
-                      );
-                    });
-                }}
-              >
-                템플릿 가져오기
-              </button>
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => {
-                  void exportClipboardTemplate(customTemplate)
-                    .then((path) => {
-                      if (path) setTemplateMessage(`저장됨: ${path}`);
-                    })
-                    .catch((error: unknown) => {
-                      setTemplateMessage(
-                        error instanceof Error ? error.message : String(error),
-                      );
-                    });
-                }}
-              >
-                템플릿 내보내기
-              </button>
               <p className="search-hint">
                 {"{{query}} {{scope}} {{count}} {{list}} {{table}} {{date}}"}
               </p>

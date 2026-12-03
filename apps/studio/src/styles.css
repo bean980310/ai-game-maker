@@ -4370,3 +4370,31 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.fit-ok {
+  color: var(--accent);
+}
+
+.fit-too-easy {
+  color: var(--warn);
+}
+
+.fit-too-hard {
+  color: var(--danger);
+}
+
+.search-template-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.search-template-head .text-input {
+  width: 160px;
+}
+
+.search-template-head .ghost-button {
+  padding: 3px 7px;
+  font-size: 9.5px;
+}

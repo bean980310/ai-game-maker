@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createRpgRuntime,
   getRpgState,
+  difficultyFit,
   enemyPower,
   enemyTierRank,
   normalizeDifficulty,
@@ -388,5 +389,18 @@ describe("stat adjustment suggestions", () => {
     const down = suggestStatAdjustment(enemy, "boss", "easy");
     expect(down.maxHp).toBeLessThan(20);
     expect(down.hp).toBe(down.maxHp);
+  });
+});
+
+describe("difficulty fit", () => {
+  it("compares win rates with tier bands", () => {
+    expect(difficultyFit("easy", 90).status).toBe("ok");
+    expect(difficultyFit("easy", 60).status).toBe("too-hard");
+    expect(difficultyFit("boss", 40).status).toBe("too-easy");
+    expect(difficultyFit("normal", 60)).toMatchObject({
+      min: 50,
+      max: 80,
+      status: "ok",
+    });
   });
 });

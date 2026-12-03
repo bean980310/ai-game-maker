@@ -261,6 +261,7 @@ test.describe("RPG enemies", () => {
     await page.getByRole("button", { name: "전체 시뮬레이션", exact: true }).click();
     await expect(page.locator(".batch-table")).toBeVisible({ timeout: 15000 });
     await expect(page.locator(".batch-table")).toContainText("테스트 골렘");
+    await expect(page.locator(".batch-table")).toContainText("목표");
     await expect(page.locator(".difficulty-curve")).toBeVisible();
     await row.getByRole("button", { name: "제안", exact: true }).click();
     await expect(page.locator(".card-note").filter({ hasText: "추천" })).toBeVisible();

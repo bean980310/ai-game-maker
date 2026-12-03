@@ -206,3 +206,26 @@ export function suggestStatAdjustment(
     reason: `${currentTier} → ${desiredTier} 배율 ${ratio.toFixed(2)}x`,
   };
 }
+
+export type DifficultyFitStatus = "ok" | "too-easy" | "too-hard";
+
+export interface DifficultyFit {
+  min: number;
+  max: number;
+  status: DifficultyFitStatus;
+}
+
+const FIT_RANGES: Record<RpgDifficulty, [number, number]> = {
+  easy: [80, 100],
+  normal: [50, 80],
+  hard: [20, 50],
+  boss: [0, 20],
+};
+
+/** Compares a simulated win rate with the authored tier's target band. */
+export function difficultyFit(tier: RpgDifficulty, winRatePercent: number): DifficultyFit {
+  const [min, max] = FIT_RANGES[tier] ?? FIT_RANGES.normal;
+  const status: DifficultyFitStatus =
+    winRatePercent > max ? "too-easy" : winRatePercent < min ? "too-hard" : "ok";
+  return { min, max, status };
+}

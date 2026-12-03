@@ -3,6 +3,7 @@ import {
   RPG_SESSION_COMPONENT,
   createRpgRuntime,
   createRpgState,
+  difficultyFit,
   enemyPower,
   enemyTierRank,
   readRpgEnemyDefinition,
@@ -572,6 +573,8 @@ export function RpgPanel({
                   <th>적</th>
                   <th>난이도</th>
                   <th>승률</th>
+                  <th>목표</th>
+                  <th>상태</th>
                   <th>평균 턴</th>
                 </tr>
               </thead>
@@ -582,15 +585,32 @@ export function RpgPanel({
                       (left.enemy.group ?? "").localeCompare(right.enemy.group ?? "") ||
                       left.enemy.name.localeCompare(right.enemy.name),
                   )
-                  .map(({ enemy, result }) => (
-                    <tr key={enemy.id}>
-                      <td>{enemy.group || "—"}</td>
-                      <td>{enemy.name}</td>
-                      <td>{enemy.tier ?? "normal"}</td>
-                      <td>{((result.wins / result.games) * 100).toFixed(1)}%</td>
-                      <td>{result.averageTurns}</td>
-                    </tr>
-                  ))}
+                  .map(({ enemy, result }) => {
+                    const winRate = (result.wins / result.games) * 100;
+                    const fit = difficultyFit(
+                      (enemy.tier ?? "normal") as RpgDifficulty,
+                      winRate,
+                    );
+                    const fitLabel =
+                      fit.status === "too-easy"
+                        ? "너무 쉬움"
+                        : fit.status === "too-hard"
+                          ? "너무 어려움"
+                          : "적정";
+                    return (
+                      <tr key={enemy.id}>
+                        <td>{enemy.group || "—"}</td>
+                        <td>{enemy.name}</td>
+                        <td>{enemy.tier ?? "normal"}</td>
+                        <td>{winRate.toFixed(1)}%</td>
+                        <td>
+                          {fit.min}–{fit.max}%
+                        </td>
+                        <td className={`fit-${fit.status}`}>{fitLabel}</td>
+                        <td>{result.averageTurns}</td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           )}
