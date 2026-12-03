@@ -1,16 +1,20 @@
 import {
+  TCG_DECK_COMPONENT,
   analyzeDeck,
   collectCardDefinitions,
   createTcgRuntime,
   getTcgResource,
+  readDeckPreset,
   selectTcgView,
   simulateTcgGames,
+  type TcgDeckPreset,
   type TcgSimulationResult,
   type TcgView,
 } from "@aigm/kit-tcg";
 import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardArt } from "../components/CardArt";
+import { confirmAction } from "../lib/dialogs";
 import { TcgCardEditor } from "./TcgCardEditor";
 
 type Target = "hero" | { instanceId: string };
@@ -40,6 +44,8 @@ export function TcgPanel({
   const [simGames, setSimGames] = useState(200);
   const [simBusy, setSimBusy] = useState(false);
   const [simReport, setSimReport] = useState<TcgSimulationResult | null>(null);
+  const [presetName, setPresetName] = useState("");
+  const [presetError, setPresetError] = useState<string | null>(null);
 
   const deck = project.settings.kits.tcg.playerDeck;
   const deckRef = useRef(deck);
@@ -58,6 +64,58 @@ export function TcgPanel({
 
   const deckStats = useMemo(() => analyzeDeck(definitions, deck), [definitions, deck]);
   const curveMax = Math.max(1, ...Object.values(deckStats.manaCurve));
+
+  const presets = project.entities
+    .filter((entity) => entity.kind === "tcg.deck")
+    .map((entity) => ({ entity, preset: readDeckPreset(entity) }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        entity: (typeof project.entities)[number];
+        preset: TcgDeckPreset;
+      } => entry.preset !== null,
+    );
+
+  const savePreset = () => {
+    const name = presetName.trim() || `덱 ${new Date().toLocaleString("ko-KR")}`;
+    onUpdate((draft) => {
+      let index = 1;
+      while (draft.entities.some((entity) => entity.id === `deck-${index}`)) {
+        index += 1;
+      }
+      draft.entities.push({
+        id: `deck-${index}`,
+        kind: "tcg.deck",
+        name,
+        tags: [],
+        components: {
+          [TCG_DECK_COMPONENT]: { cards: [...deckRef.current] },
+        },
+      });
+    }, "tcg:deck:save");
+    setPresetName("");
+    setPresetError(null);
+  };
+
+  const applyPreset = (preset: TcgDeckPreset) => {
+    const valid = preset.cards.filter((id) => definitionsRef.current[id] !== undefined);
+    if (valid.length < 5) {
+      setPresetError("프리셋에 유효한 카드가 5장 미만입니다.");
+      return;
+    }
+    setPresetError(null);
+    onUpdate((draft) => {
+      draft.settings.kits.tcg.playerDeck = valid;
+    }, "tcg:deck:apply");
+  };
+
+  const deletePreset = async (entity: (typeof project.entities)[number]) => {
+    if (!(await confirmAction(`"${entity.name}" 프리셋을 삭제할까요?`))) return;
+    onUpdate((draft) => {
+      draft.entities = draft.entities.filter((candidate) => candidate.id !== entity.id);
+    }, `tcg:${entity.id}:delete`);
+  };
 
   const assetById = useMemo(
     () => new Map(project.assets.map((asset) => [asset.id, asset])),
@@ -517,6 +575,58 @@ export function TcgPanel({
               );
             })}
           </div>
+          <div className="deck-presets">
+            <div className="deck-editor-head">
+              <h4>
+                덱 프리셋 <span className="count">{presets.length}</span>
+              </h4>
+              <div className="campaign-add">
+                <input
+                  className="text-input preset-name"
+                  value={presetName}
+                  placeholder="프리셋 이름"
+                  onChange={(event) => setPresetName(event.target.value)}
+                />
+                <button type="button" className="toolbar-button" onClick={savePreset}>
+                  프리셋 저장
+                </button>
+              </div>
+            </div>
+            {presetError && <p className="generation-error">{presetError}</p>}
+            {presets.length === 0 ? (
+              <p className="card-note">
+                현재 덱을 이름으로 저장해 두면 다른 덱 구성과 비교할 수 있습니다.
+              </p>
+            ) : (
+              <ul className="preset-list">
+                {presets.map(({ entity, preset }) => (
+                  <li key={entity.id}>
+                    <div>
+                      <strong>{preset.name}</strong>
+                      <span>{preset.cards.length} cards</span>
+                    </div>
+                    <div className="session-actions">
+                      <button
+                        type="button"
+                        className="toolbar-button"
+                        onClick={() => applyPreset(preset)}
+                      >
+                        적용
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => void deletePreset(entity)}
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           <p className="inspector-hint">
             덱은 프로젝트 설정에 저장됩니다. 최소 5장이 필요하며, AI 상대도 같은 덱을
             사용합니다.

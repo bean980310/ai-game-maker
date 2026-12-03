@@ -25,7 +25,11 @@ import {
 import { AssetIntegrityCard } from "./AssetIntegrityCard";
 import { DiagnosticsCard } from "./DiagnosticsCard";
 import { validateExternalManifests, type ValidatedExternalManifest } from "../lib/extensions";
-import { openExtensionsDir, scanExternalManifests } from "../lib/extensions";
+import {
+  importExtensionManifest,
+  openExtensionsDir,
+  scanExternalManifests,
+} from "../lib/extensions";
 import { PreferencesCard } from "./PreferencesCard";
 import { GenerationSettingsPanel } from "./GenerationSettingsPanel";
 
@@ -539,6 +543,25 @@ export function SystemPanel({
             >
               확장 폴더 열기
             </button>
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={!isTauri() || scanState.state === "working"}
+              onClick={() => {
+                void importExtensionManifest()
+                  .then((file) => {
+                    if (file) return runExtensionScan();
+                  })
+                  .catch((error: unknown) => {
+                    setScanState({
+                      state: "error",
+                      message: error instanceof Error ? error.message : String(error),
+                    });
+                  });
+              }}
+            >
+              매니페스트 가져오기…
+            </button>
           </div>
           {scanState.state === "error" && (
             <p className="generation-error">{scanState.message}</p>
@@ -581,8 +604,8 @@ export function SystemPanel({
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 39 project" />
-            <DetailRow label="kit" value="vn 10 · tcg 22" />
-            <DetailRow label="kits" value="trpg 11 · rpg 14" />
+            <DetailRow label="kit" value="vn 10 · tcg 24" />
+            <DetailRow label="kits" value="trpg 11 · rpg 16" />
           </div>
         </article>
       </section>

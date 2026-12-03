@@ -5,6 +5,7 @@ import {
   STARTER_DECK,
   analyzeDeck,
   assessCard,
+  readDeckPreset,
   assessCards,
   collectCardDefinitions,
   createTcgRuntime,
@@ -394,5 +395,33 @@ describe("deck stats", () => {
     const stats = analyzeDeck(STARTER_CARDS, ["scout", "nope"]);
     expect(stats.cards).toBe(1);
     expect(stats.missing).toEqual(["nope"]);
+  });
+});
+
+describe("deck presets", () => {
+  it("reads cards and preserves duplicates", () => {
+    const preset = readDeckPreset({
+      id: "deck-1",
+      name: "  공격 덱  ",
+      components: {
+        "tcg.deck": { cards: ["scout", "scout", "guard", 3, "  "] },
+      },
+    });
+    expect(preset).toEqual({
+      id: "deck-1",
+      name: "공격 덱",
+      cards: ["scout", "scout", "guard"],
+    });
+  });
+
+  it("rejects empty or missing presets", () => {
+    expect(
+      readDeckPreset({
+        id: "deck-1",
+        name: "빈 덱",
+        components: { "tcg.deck": { cards: [] } },
+      }),
+    ).toBeNull();
+    expect(readDeckPreset({ id: "x", name: "x" })).toBeNull();
   });
 });

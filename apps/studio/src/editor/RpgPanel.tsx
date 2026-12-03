@@ -3,12 +3,14 @@ import {
   RPG_SESSION_COMPONENT,
   createRpgRuntime,
   createRpgState,
-  readRpgEnemy,
+  readRpgEnemyDefinition,
   readRpgSession,
   selectRpgView,
   simulateRpgBattles,
   snapshotRpgView,
+  type RpgDifficulty,
   type RpgEnemy,
+  type RpgEnemyDefinition,
   type RpgSessionSnapshot,
   type RpgSimulationResult,
   type RpgView,
@@ -73,13 +75,13 @@ export function RpgPanel({
 
   const enemies = project.entities
     .filter((entity) => entity.kind === "rpg.enemy")
-    .map((entity) => ({ entity, enemy: readRpgEnemy(entity) }))
+    .map((entity) => ({ entity, enemy: readRpgEnemyDefinition(entity) }))
     .filter(
       (
         entry,
       ): entry is {
         entity: (typeof project.entities)[number];
-        enemy: RpgEnemy;
+        enemy: RpgEnemyDefinition;
       } => entry.enemy !== null,
     );
 
@@ -120,17 +122,22 @@ export function RpgPanel({
             attack: 5,
             defense: 1,
             xp: 10,
+            tier: "normal",
+            group: "",
           },
         },
       });
     }, "rpg:enemy:add");
   };
 
-  const updateEnemy = (entity: (typeof project.entities)[number], patch: Partial<RpgEnemy>) => {
+  const updateEnemy = (
+    entity: (typeof project.entities)[number],
+    patch: Partial<RpgEnemyDefinition>,
+  ) => {
     onUpdate((draft) => {
       const target = draft.entities.find((candidate) => candidate.id === entity.id);
       if (!target) return;
-      const current = readRpgEnemy(target);
+      const current = readRpgEnemyDefinition(target);
       if (!current) return;
       const next = { ...current, ...patch };
       target.components[RPG_ENEMY_COMPONENT] = {
@@ -139,6 +146,8 @@ export function RpgPanel({
         attack: next.attack,
         defense: next.defense,
         xp: next.xp,
+        tier: next.tier,
+        group: next.group,
       };
     }, `rpg:${entity.id}:enemy`);
   };
@@ -373,6 +382,31 @@ export function RpgPanel({
                       }
                     />
                   </label>
+                  <input
+                    className="text-input enemy-group"
+                    defaultValue={enemy.group}
+                    placeholder="그룹"
+                    onBlur={(event) => updateEnemy(entity, { group: event.target.value })}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                  />
+                  <select
+                    className="select-input enemy-tier"
+                    aria-label={`${enemy.name} 난이도`}
+                    value={enemy.tier}
+                    onChange={(event) =>
+                      updateEnemy(entity, {
+                        tier: event.target.value as RpgDifficulty,
+                      })
+                    }
+                  >
+                    <option value="easy">easy</option>
+                    <option value="normal">normal</option>
+                    <option value="hard">hard</option>
+                    <option value="boss">boss</option>
+                  </select>
+                  <span className={`tag tier-${enemy.tier}`}>{enemy.tier}</span>
                   <div className="session-actions">
                     <button
                       type="button"
@@ -411,7 +445,8 @@ export function RpgPanel({
                 <option value="default">기본 슬라임</option>
                 {enemies.map(({ entity, enemy }) => (
                   <option key={entity.id} value={entity.id}>
-                    {enemy.name}
+                    {enemy.group ? `${enemy.group} · ` : ""}
+                    {enemy.name} [{enemy.tier}]
                   </option>
                 ))}
               </select>

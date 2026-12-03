@@ -90,6 +90,74 @@ fn scan_dir(dir: &Path) -> Result<ManifestScan, String> {
     Ok(ManifestScan { files, errors })
 }
 
+fn sanitize_manifest_name(name: &str) -> String {
+    let stem = name.trim_end_matches(".json").trim();
+    let mut out = String::new();
+    for character in stem.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-') {
+            out.push(character.to_ascii_lowercase());
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let trimmed = out.trim_matches(['-', '.']).to_string();
+    let base = if trimmed.is_empty() {
+        "extension".to_string()
+    } else {
+        trimmed.chars().take(60).collect()
+    };
+    format!("{base}.json")
+}
+
+fn import_manifest(source: &Path, dir: &Path) -> Result<String, String> {
+    if !source.is_file() {
+        return Err(format!("manifest not found: {}", source.display()));
+    }
+    if source.extension().and_then(|value| value.to_str()) != Some("json") {
+        return Err("manifest must be a .json file".to_string());
+    }
+    if fs::metadata(source)
+        .map(|meta| meta.len() > MAX_FILE_BYTES)
+        .unwrap_or(false)
+    {
+        return Err(format!("manifest is larger than {MAX_FILE_BYTES} bytes"));
+    }
+    let text = fs::read_to_string(source)
+        .map_err(|error| format!("read {}: {error}", source.display()))?;
+    serde_json::from_str::<Value>(&text).map_err(|error| format!("invalid JSON: {error}"))?;
+
+    fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+    let name = source
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("extension.json");
+    let safe = sanitize_manifest_name(name);
+    let stem = safe.trim_end_matches(".json").to_string();
+    let mut target = dir.join(&safe);
+    let mut index = 2;
+    while target.exists() {
+        target = dir.join(format!("{stem}-{index}.json"));
+        index += 1;
+    }
+    fs::write(&target, text).map_err(|error| format!("write {}: {error}", target.display()))?;
+    Ok(target
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("extension.json")
+        .to_string())
+}
+
+#[tauri::command]
+pub fn extensions_import<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    source: String,
+) -> Result<String, String> {
+    let dir = extensions_dir(&app)?;
+    let file = import_manifest(Path::new(&source), &dir)?;
+    crate::diagnostics::log("info", &format!("imported extension manifest {file}"));
+    Ok(file)
+}
+
 #[tauri::command]
 pub fn extensions_scan<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -141,6 +209,28 @@ mod tests {
         assert_eq!(scan.files[0].file, "valid.json");
         assert_eq!(scan.errors.len(), 1);
         assert_eq!(scan.errors[0].file, "broken.json");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn imports_manifests_and_avoids_overwrites() {
+        let dir = temp_dir("import");
+        let source = dir.join("source.json");
+        fs::write(&source, r#"{"id":"kit","name":"Kit"}"#).expect("source");
+        let first = import_manifest(&source, &dir.join("extensions")).expect("first");
+        let second = import_manifest(&source, &dir.join("extensions")).expect("second");
+        assert_eq!(first, "source.json");
+        assert_ne!(second, first);
+        assert!(dir.join("extensions").join("source.json").is_file());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn rejects_invalid_imports() {
+        let dir = temp_dir("import-bad");
+        let source = dir.join("bad.json");
+        fs::write(&source, "{ nope").expect("source");
+        assert!(import_manifest(&source, &dir.join("extensions")).is_err());
         fs::remove_dir_all(&dir).ok();
     }
 

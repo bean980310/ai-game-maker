@@ -82,6 +82,14 @@ test.describe("TCG card editor", () => {
     await expect(page.locator(".deck-stats")).toContainText("avg cost");
     await expect(page.locator(".mana-curve")).toBeVisible();
 
+    await page.getByPlaceholder("프리셋 이름").fill("테스트 덱");
+    await page.getByRole("button", { name: "프리셋 저장", exact: true }).click();
+    await expect(page.locator(".preset-list")).toContainText("테스트 덱");
+    await page
+      .locator(".preset-list")
+      .getByRole("button", { name: "적용", exact: true })
+      .click();
+
     const rows = page.locator(".card-editor-row");
     const before = await rows.count();
     await page.getByRole("button", { name: "새 카드", exact: true }).click();
@@ -125,6 +133,9 @@ test.describe("project search", () => {
     await expect(page.getByRole("dialog", { name: "프로젝트 검색" })).toBeVisible();
     await page.getByPlaceholder("엔티티, 플로우, 에셋 검색…").fill("리나");
     const result = page.locator(".search-result").filter({ hasText: "리나" }).first();
+    await expect(result).toBeVisible();
+    await expect(page.locator("mark.search-hit").first()).toHaveText("리나");
+    await page.getByLabel("검색 정렬").selectOption("name");
     await expect(result).toBeVisible();
     await result.click();
     await expect(page.locator(".inspector")).toContainText("리나");
@@ -243,6 +254,10 @@ test.describe("RPG enemies", () => {
     const name = row.locator(".enemy-name");
     await name.fill("테스트 골렘");
     await name.blur();
+    await row.getByPlaceholder("그룹").fill("동굴");
+    await row.getByPlaceholder("그룹").blur();
+    await row.getByLabel("테스트 골렘 난이도").selectOption("boss");
+    await expect(row.locator(".tier-boss")).toBeVisible();
     await row.getByRole("button", { name: "전투", exact: true }).click();
     await expect(page.locator(".sheet-panel")).toContainText("테스트 골렘");
   });

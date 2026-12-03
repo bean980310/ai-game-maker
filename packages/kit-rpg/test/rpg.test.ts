@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   createRpgRuntime,
   getRpgState,
+  normalizeDifficulty,
   normalizeRpgEnemy,
   normalizeRpgSession,
+  readRpgEnemyDefinition,
   readRpgEnemy,
   readRpgSession,
   selectRpgView,
@@ -230,5 +232,33 @@ describe("rpg enemy definitions", () => {
     expect(enemy?.name).toBe("고블린");
     expect(enemy?.hp).toBe(12);
     expect(readRpgEnemy({ id: "x", name: "x" })).toBeNull();
+  });
+});
+
+describe("rpg enemy definitions", () => {
+  it("normalizes difficulty values", () => {
+    expect(normalizeDifficulty("boss")).toBe("boss");
+    expect(normalizeDifficulty("nope")).toBe("normal");
+  });
+
+  it("reads tier and group", () => {
+    const enemy = readRpgEnemyDefinition({
+      id: "enemy-2",
+      name: "동굴 거미",
+      components: {
+        "rpg.enemy": {
+          maxHp: 16,
+          hp: 16,
+          attack: 4,
+          defense: 0,
+          xp: 8,
+          tier: "hard",
+          group: "동굴",
+        },
+      },
+    });
+    expect(enemy?.tier).toBe("hard");
+    expect(enemy?.group).toBe("동굴");
+    expect(enemy?.name).toBe("동굴 거미");
   });
 });

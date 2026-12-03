@@ -2,6 +2,15 @@ import type { RpgEnemy } from "./types";
 
 export const RPG_ENEMY_COMPONENT = "rpg.enemy";
 
+export type RpgDifficulty = "easy" | "normal" | "hard" | "boss";
+
+const DIFFICULTIES: readonly RpgDifficulty[] = ["easy", "normal", "hard", "boss"];
+
+export interface RpgEnemyDefinition extends RpgEnemy {
+  tier: RpgDifficulty;
+  group: string;
+}
+
 export interface RpgEnemySource {
   id: string;
   name: string;
@@ -47,4 +56,20 @@ export function readRpgEnemy(source: RpgEnemySource): RpgEnemy | null {
     source.id,
     source.name || "적",
   );
+}
+
+export function normalizeDifficulty(value: unknown): RpgDifficulty {
+  return DIFFICULTIES.includes(value as RpgDifficulty) ? (value as RpgDifficulty) : "normal";
+}
+
+export function readRpgEnemyDefinition(source: RpgEnemySource): RpgEnemyDefinition | null {
+  const enemy = readRpgEnemy(source);
+  if (!enemy) return null;
+  const raw = source.components?.[RPG_ENEMY_COMPONENT];
+  const data = isRecord(raw) ? raw : {};
+  return {
+    ...enemy,
+    tier: normalizeDifficulty(data["tier"]),
+    group: shortText(data["group"], 40),
+  };
 }

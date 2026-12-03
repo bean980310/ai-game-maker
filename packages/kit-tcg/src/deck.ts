@@ -1,5 +1,43 @@
 import type { CardDefinition } from "./types";
 
+/** Component key used by deck preset entities. */
+export const TCG_DECK_COMPONENT = "tcg.deck";
+
+export interface TcgDeckSource {
+  id: string;
+  name: string;
+  components?: Record<string, unknown>;
+}
+
+export interface TcgDeckPreset {
+  id: string;
+  name: string;
+  cards: string[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Reads a deck preset entity, preserving duplicate cards and clamping size. */
+export function readDeckPreset(source: TcgDeckSource): TcgDeckPreset | null {
+  const raw = source.components?.[TCG_DECK_COMPONENT];
+  if (!isRecord(raw)) return null;
+  const cards = Array.isArray(raw["cards"])
+    ? raw["cards"]
+        .filter((entry): entry is string => typeof entry === "string")
+        .map((entry) => entry.trim())
+        .filter(Boolean)
+        .slice(0, 60)
+    : [];
+  if (cards.length === 0) return null;
+  return {
+    id: source.id,
+    name: source.name.trim().slice(0, 80) || source.id,
+    cards,
+  };
+}
+
 export interface DeckStats {
   cards: number;
   unique: number;

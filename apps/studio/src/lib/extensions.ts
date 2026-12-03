@@ -1,5 +1,6 @@
 import { validateExtensionManifest, type KitExtension } from "@aigm/extensions";
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 
 export interface ExternalManifestFile {
   file: string;
@@ -41,4 +42,15 @@ export function validateExternalManifests(
     });
   }
   return validated;
+}
+
+export async function importExtensionManifest(): Promise<string | null> {
+  const source = await open({
+    title: "확장 매니페스트 가져오기",
+    directory: false,
+    multiple: false,
+    filters: [{ name: "JSON", extensions: ["json"] }],
+  });
+  if (typeof source !== "string") return null;
+  return invoke<string>("extensions_import", { source });
 }

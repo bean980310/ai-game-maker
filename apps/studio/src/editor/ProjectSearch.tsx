@@ -14,7 +14,56 @@ const SCOPES: { id: SearchScope; label: string }[] = [
   { id: "asset", label: "에셋" },
 ];
 
+type SearchSort = "relevance" | "name" | "kind";
+
 const RECENT_KEY = "aigm.search.recent.v1";
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return <>{text}</>;
+  const index = text.toLowerCase().indexOf(needle);
+  if (index < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="search-hit">{text.slice(index, index + needle.length)}</mark>
+      {text.slice(index + needle.length)}
+    </>
+  );
+}
+
+function relevance(item: ProjectSearchResult, query: string): number {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return 0;
+  const label = item.label.toLowerCase();
+  if (label === needle) return 3;
+  if (label.startsWith(needle)) return 2;
+  if (label.includes(needle)) return 1;
+  if (item.detail.toLowerCase().includes(needle)) return 0.5;
+  return 0;
+}
+
+const GROUP_ORDER = ["엔티티", "플로우", "대사", "노드", "에셋"];
+
+function sortResults(
+  items: ProjectSearchResult[],
+  query: string,
+  sort: SearchSort,
+): ProjectSearchResult[] {
+  const sorted = [...items];
+  if (sort === "relevance") {
+    sorted.sort((left, right) => relevance(right, query) - relevance(left, query));
+  } else if (sort === "name") {
+    sorted.sort((left, right) => left.label.localeCompare(right.label));
+  } else {
+    sorted.sort(
+      (left, right) =>
+        GROUP_ORDER.indexOf(left.group) - GROUP_ORDER.indexOf(right.group) ||
+        left.label.localeCompare(right.label),
+    );
+  }
+  return sorted;
+}
 
 function loadRecent(): ProjectSearchResult[] {
   if (typeof localStorage === "undefined") return [];
@@ -85,6 +134,7 @@ export function ProjectSearch({
 }) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
+  const [sort, setSort] = useState<SearchSort>("relevance");
   const [recent, setRecent] = useState<ProjectSearchResult[]>([]);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -101,8 +151,12 @@ export function ProjectSearch({
   const items = useMemo(() => {
     if (!open) return [];
     const base = query.trim() ? searchProject(project, query, 40) : recent;
-    return base.filter((item) => inScope(item, scope)).slice(0, 40);
-  }, [open, project, query, scope, recent]);
+    return sortResults(
+      base.filter((item) => inScope(item, scope)),
+      query,
+      sort,
+    ).slice(0, 40);
+  }, [open, project, query, scope, recent, sort]);
 
   useEffect(() => {
     setActive(0);
@@ -144,18 +198,30 @@ export function ProjectSearch({
           }}
         />
 
-        <div className="search-scopes" role="group" aria-label="검색 범위">
-          {SCOPES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={scope === item.id}
-              className={`search-scope${scope === item.id ? " active" : ""}`}
-              onClick={() => setScope(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className="search-scope-row">
+          <div className="search-scopes" role="group" aria-label="검색 범위">
+            {SCOPES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={scope === item.id}
+                className={`search-scope${scope === item.id ? " active" : ""}`}
+                onClick={() => setScope(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <select
+            className="select-input search-sort"
+            aria-label="검색 정렬"
+            value={sort}
+            onChange={(event) => setSort(event.target.value as SearchSort)}
+          >
+            <option value="relevance">관련도</option>
+            <option value="name">이름</option>
+            <option value="kind">종류</option>
+          </select>
         </div>
 
         {!query.trim() && recent.length > 0 && <p className="search-recent-label">최근 항목</p>}
@@ -171,8 +237,12 @@ export function ProjectSearch({
                 onClick={() => choose(item)}
               >
                 <span className="search-group">{item.group}</span>
-                <strong>{item.label}</strong>
-                <span className="search-detail">{item.detail}</span>
+                <strong>
+                  <Highlight text={item.label} query={query} />
+                </strong>
+                <span className="search-detail">
+                  <Highlight text={item.detail} query={query} />
+                </span>
               </button>
             </li>
           ))}

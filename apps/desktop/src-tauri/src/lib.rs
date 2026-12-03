@@ -101,6 +101,7 @@ pub fn run() {
             diagnostics::diagnostics_export,
             extensions::extensions_scan,
             extensions::extensions_open_dir,
+            extensions::extensions_import,
             updates::update_check,
             updates::update_install
         ])
