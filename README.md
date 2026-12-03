@@ -557,6 +557,38 @@ pnpm test:e2e
   마이그레이션됩니다.
 - **이력 일괄 롤백**: 이력 항목을 여러 개 선택해 최신순으로 복원합니다.
 
+## TCG 완성 (Production Beta)
+
+TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
+
+### 카드 모델
+- **유닛/주문** 구분, 비용/공격/체력, 텍스트, 아트 에셋
+- **키워드**: `도발(taunt)` — 상대는 도발 유닛을 먼저 공격해야 함,
+  `돌진(rush)` — 소환된 턴에 바로 공격 가능
+- **주문 효과**: 적 영웅 피해 / 아군 영웅 회복 / 드로우 (비대상형)
+- **희귀도/진영** 메타데이터, 카드별 아트 연결
+
+### 덱 규칙 / 공유
+- 덱 10–30장, 카드당 최대 4장, 알 수 없는 카드 검사
+- 주문 비중 경고, 덱 합법 상태 표시, 비합법 덱은 새 게임 시작 불가
+- `AIGM1.` 접두사의 UTF-8 base64url **덱 코드**로 복사/적용
+- 덱 프리셋, 프리셋 비교, 묶음 가져오기/내보내기, 이름 충돌 처리 규칙 저장
+
+### 편집 / 분석
+- 카드 편집기: 검색/종류 필터/정렬, 복제, 메타데이터·키워드·주문 효과 편집
+- 다중 선택 일괄 편집: 비용/공격/체력 ±, 아트 일괄 지정, 삭제/기본값 복원
+- 덱 통계: 마나 커브, 평균 비용/스탯, 누락 카드
+- 밸런스 가이드: 스탯 기대값 대비 `과함/적정/부족`, 주문은 별도 표시
+- AI vs AI 시뮬레이션: 승률/평균 턴/카드 사용률
+
+### 매치
+- 그리디 AI, 도발 우선 타겟팅, 돌진 즉시 공격, 주문 즉시 해결
+- 핸드/보드에 키워드·주문 효과·아트 표시
+
+### 한계
+- 주문은 대상 지정 없이 영웅 피해/회복/드로우만 지원합니다.
+- 카드 세트/컬렉션, 사이드보드, 매치 히스토리는 아직 없습니다.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -882,7 +914,7 @@ Production Beta Sprint 15:
 - [x] 적 난이도 추천 근거(승률/승패/평균 턴) 표시
 - [x] 사용자 클립보드 템플릿 (치환자 + localStorage)
 - [x] 확장 매니페스트 이력 이전 상태 복원
-- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 30 · kit-trpg 11 · kit-rpg 20 · extensions 6 · python 25 · rust 42 (+3 integration) · e2e 15
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 35 · kit-trpg 11 · kit-rpg 20 · extensions 6 · python 25 · rust 42 (+3 integration) · e2e 15
 
 Production Beta Sprint 16:
 
@@ -890,7 +922,7 @@ Production Beta Sprint 16:
 - [x] 난이도 제안 후 `tier 적용` 또는 `스탯 조정` 선택
 - [x] 클립보드 템플릿 파일 가져오기/내보내기
 - [x] 확장 매니페스트 이력 이전/현재 비교 다이얼로그
-- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 30 · kit-trpg 11 · kit-rpg 21 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 15
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 35 · kit-trpg 11 · kit-rpg 21 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 15
 
 Production Beta Sprint 17:
 
@@ -898,7 +930,7 @@ Production Beta Sprint 17:
 - [x] 적 난이도 목표 승률 구간 대비 적정/쉬움/어려움 표시
 - [x] 검색 템플릿 라이브러리 (다중 템플릿 + JSON 가져오기/내보내기)
 - [x] 확장 매니페스트 이력 다중 선택 롤백
-- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 30 · kit-trpg 11 · kit-rpg 22 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 15
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 35 · kit-trpg 11 · kit-rpg 22 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 15
 
 ## 참고
 

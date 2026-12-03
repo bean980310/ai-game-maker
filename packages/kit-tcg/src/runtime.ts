@@ -110,6 +110,33 @@ function drawCards(player: TcgPlayer, count: number, match: TcgMatch): void {
   }
 }
 
+function tauntUnits(
+  player: TcgPlayer,
+  definitions: Record<string, CardDefinition>,
+): CardInstance[] {
+  return player.board.filter((card) => definitions[card.defId]?.keywords?.includes("taunt"));
+}
+
+function applySpell(
+  match: TcgMatch,
+  player: TcgPlayer,
+  opponent: TcgPlayer,
+  definition: CardDefinition,
+): void {
+  const spell = definition.spell;
+  if (!spell) return;
+  if (spell.kind === "damage") {
+    opponent.hp -= spell.amount;
+    match.log.push(`${player.name}: ${definition.name} → 상대 영웅 ${spell.amount} 피해`);
+  } else if (spell.kind === "heal") {
+    player.hp = Math.min(STARTING_HP, player.hp + spell.amount);
+    match.log.push(`${player.name}: ${definition.name} → HP +${spell.amount}`);
+  } else if (spell.kind === "draw") {
+    drawCards(player, spell.amount, match);
+    match.log.push(`${player.name}: ${definition.name} → ${spell.amount} 드로우`);
+  }
+}
+
 function opponentOf(match: TcgMatch, playerId: string): TcgPlayer | undefined {
   const id = Object.keys(match.players).find((candidate) => candidate !== playerId);
   return id ? match.players[id] : undefined;
@@ -183,9 +210,26 @@ export function createTcgReducers(): Record<string, Reducer> {
         return;
       }
 
+      const opponent = opponentOf(match, player.id);
+      if (!opponent) return;
+
       player.mana -= definition.cost;
       player.hand.splice(handIndex, 1);
-      player.board.push({ ...card, damage: 0, ready: false });
+
+      if (definition.kind === "spell") {
+        player.discard.push(card);
+        applySpell(match, player, opponent, definition);
+        match.log.push(`${player.name}: ${definition.name} 주문 발동`);
+        ctx.emit("tcg.cardPlayed", { player: player.id, card: definition.id });
+        checkWinner(ctx, match, player.id, opponent.id);
+        return;
+      }
+
+      player.board.push({
+        ...card,
+        damage: 0,
+        ready: definition.keywords?.includes("rush") ?? false,
+      });
       match.log.push(`${player.name}: ${definition.name} 소환`);
       ctx.emit("tcg.cardPlayed", { player: player.id, card: definition.id });
     },
@@ -207,6 +251,12 @@ export function createTcgReducers(): Record<string, Reducer> {
       const attackerDef = resource.definitions[attacker.defId];
       if (!attackerDef) return;
 
+      const taunts = tauntUnits(opponent, resource.definitions);
+      if (target === "hero" && taunts.length > 0) {
+        match.log.push(`${attackerPlayer.name}: 도발 유닛을 먼저 공격해야 합니다.`);
+        ctx.emit("tcg.invalid", { reason: "taunt" });
+        return;
+      }
       if (target === "hero") {
         opponent.hp -= attackerDef.attack;
         match.log.push(
@@ -218,6 +268,11 @@ export function createTcgReducers(): Record<string, Reducer> {
         if (!targetCard) return;
         const targetDef = resource.definitions[targetCard.defId];
         if (!targetDef) return;
+        if (taunts.length > 0 && !targetDef.keywords?.includes("taunt")) {
+          match.log.push(`${attackerPlayer.name}: 도발 유닛을 먼저 공격해야 합니다.`);
+          ctx.emit("tcg.invalid", { reason: "taunt" });
+          return;
+        }
         targetCard.damage += attackerDef.attack;
         if (targetCard.damage >= targetDef.health) {
           opponent.board = opponent.board.filter(
@@ -288,7 +343,10 @@ export function createTcgAiSystem(playerId = "p2"): System {
 
     const ready = ai.board.find((card) => card.ready);
     if (ready) {
-      const target = human.board[0];
+      const taunts = human.board.filter((card) =>
+        resource.definitions[card.defId]?.keywords?.includes("taunt"),
+      );
+      const target = taunts[0] ?? human.board[0];
       ctx.enqueue({
         type: "tcg.attack",
         payload: {

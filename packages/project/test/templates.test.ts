@@ -38,7 +38,7 @@ describe("project templates", () => {
   it("creates a TCG starter with a custom card", () => {
     const project = createProjectFromTemplate("tcg-starter", "카드 대전", NOW);
     expect(project.settings.genre).toBe("tcg");
-    expect(project.entities).toHaveLength(1);
+    expect(project.entities).toHaveLength(2);
     expect(project.entities[0]?.kind).toBe("card");
     expect((project.entities[0]?.components["tcg.card"] as { cost: number }).cost).toBe(4);
   });
@@ -89,7 +89,7 @@ describe("project statistics", () => {
       bytes: 2048,
     });
     const stats = computeProjectStats(project);
-    expect(stats.cards).toBe(1);
+    expect(stats.cards).toBe(2);
     expect(stats.assetBytes).toBe(2048);
     expect(stats.estimatedMinutes).toBe(0);
   });

@@ -73,13 +73,16 @@ test.describe("TCG card editor", () => {
     await expect(page.locator(".balance-summary")).toBeVisible();
     await expect(page.locator(".balance-badge")).toHaveCount(4);
 
-    await page.locator(".card-editor-row input[type=checkbox]").first().check();
+    await page.locator(".card-editor-actions input[type=checkbox]").first().check();
     await expect(page.locator(".bulk-bar")).toContainText("1개 선택");
-    await page.locator(".card-editor-row input[type=checkbox]").first().uncheck();
+    await page.locator(".card-editor-actions input[type=checkbox]").first().uncheck();
     await expect(page.locator(".bulk-bar")).toHaveCount(0);
 
     await page.getByRole("button", { name: /덱 편집/ }).click();
     await expect(page.locator(".deck-stats")).toContainText("avg cost");
+    await expect(page.locator(".deck-legality")).toContainText("덱 합법");
+    await expect(page.getByLabel("덱 코드", { exact: true })).toBeVisible();
+
     await expect(page.locator(".mana-curve")).toBeVisible();
 
     await page.getByPlaceholder("프리셋 이름").fill("테스트 덱");
@@ -100,6 +103,9 @@ test.describe("TCG card editor", () => {
     await name.fill("테스트 카드");
     await name.blur();
     await expect(name).toHaveValue("테스트 카드");
+    await page.getByLabel("테스트 카드 종류").selectOption("spell");
+    await expect(customRow.getByLabel("효과")).toBeVisible();
+    await customRow.getByLabel("효과").selectOption("heal");
 
     await expect(page.locator(".project-chip-button")).not.toContainText("unsaved", {
       timeout: 5000,

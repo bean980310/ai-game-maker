@@ -1,6 +1,6 @@
 import type { CardDefinition } from "./types";
 
-export type BalanceVerdict = "under" | "ok" | "over";
+export type BalanceVerdict = "under" | "ok" | "over" | "spell";
 
 export interface CardBalanceAssessment {
   id: string;
@@ -19,6 +19,18 @@ export function expectedStats(cost: number): number {
 }
 
 export function assessCard(definition: CardDefinition): CardBalanceAssessment {
+  if (definition.kind === "spell") {
+    return {
+      id: definition.id,
+      name: definition.name,
+      cost: definition.cost,
+      score: 0,
+      expected: 0,
+      delta: 0,
+      verdict: "spell",
+      notes: ["주문 카드는 공격/체력 스탯 점수 대상이 아닙니다."],
+    };
+  }
   const score = definition.attack + definition.health;
   const expected = Math.round(expectedStats(definition.cost) * 10) / 10;
   const delta = Math.round((score - expected) * 10) / 10;

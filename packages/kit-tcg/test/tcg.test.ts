@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest";
 import {
   STARTER_CARDS,
   STARTER_DECK,
+  STARTER_SPELL,
   analyzeDeck,
   assessCard,
   compareDecks,
   createDeckPresetBundle,
+  decodeDeckCode,
+  encodeDeckCode,
+  validateDeck,
   createDeckPresetDocument,
   uniqueDeckPresetName,
   parseDeckPresetBundle,
@@ -19,6 +23,7 @@ import {
   readCardDefinition,
   selectTcgView,
   simulateTcgGames,
+  type CardDefinition,
   type CardInstance,
   type TcgRuntime,
 } from "../src";
@@ -246,6 +251,10 @@ describe("card definitions", () => {
       health: 1,
       text: "강력한 카드",
       artAssetId: null,
+      kind: "unit",
+      keywords: [],
+      rarity: "common",
+      faction: "",
     });
   });
 
@@ -367,6 +376,10 @@ describe("card balance guide", () => {
     });
     expect(under.verdict).toBe("under");
     expect(under.delta).toBeLessThan(0);
+  });
+
+  it("marks spells as outside the stat score", () => {
+    expect(assessCard(STARTER_SPELL).verdict).toBe("spell");
   });
 
   it("warns that text effects are not scored", () => {
@@ -504,5 +517,108 @@ describe("deck preset name conflicts", () => {
     expect(uniqueDeckPresetName("공격", [])).toBe("공격");
     expect(uniqueDeckPresetName("공격", ["공격"])).toBe("공격 (2)");
     expect(uniqueDeckPresetName("공격", ["공격", "공격 (2)"])).toBe("공격 (3)");
+  });
+});
+
+describe("deck legality and codes", () => {
+  it("validates size, unknown cards and copy limits", () => {
+    expect(validateDeck(STARTER_CARDS, STARTER_DECK).ok).toBe(true);
+    expect(validateDeck(STARTER_CARDS, ["scout"]).ok).toBe(false);
+    const tooMany = validateDeck(STARTER_CARDS, [...STARTER_DECK, "scout", "scout"]);
+    expect(tooMany.errors.join(" ")).toContain("최대 4장");
+    const unknown = validateDeck(STARTER_CARDS, [...STARTER_DECK.slice(1), "missing"]);
+    expect(unknown.errors.join(" ")).toContain("알 수 없는 카드");
+  });
+
+  it("round-trips deck codes", () => {
+    const code = encodeDeckCode(STARTER_DECK, "기본 덱");
+    const decoded = decodeDeckCode(code);
+    expect(decoded.name).toBe("기본 덱");
+    expect(decoded.cards).toEqual(STARTER_DECK);
+    expect(() => decodeDeckCode("nope")).toThrow(/덱 코드/);
+  });
+});
+
+describe("keywords and spells", () => {
+  const definitions: Record<string, CardDefinition> = {
+    ...STARTER_CARDS,
+    hasty: {
+      id: "hasty",
+      name: "돌진 유닛",
+      cost: 1,
+      attack: 3,
+      health: 3,
+      text: "돌진",
+      keywords: ["rush"],
+    },
+    wall: {
+      id: "wall",
+      name: "도발 벽",
+      cost: 2,
+      attack: 1,
+      health: 6,
+      text: "도발",
+      keywords: ["taunt"],
+    },
+    bolt: {
+      id: "bolt",
+      name: "번개",
+      cost: 1,
+      attack: 0,
+      health: 1,
+      text: "2 피해",
+      kind: "spell",
+      spell: { kind: "damage", amount: 2 },
+    },
+  };
+
+  function startedCustom(): TcgRuntime {
+    const runtime = createTcgRuntime({
+      seed: 9,
+      definitions,
+      playerDeck: Array.from({ length: 10 }, () => "scout"),
+      opponentDeck: Array.from({ length: 10 }, () => "scout"),
+    });
+    runtime.kernel.enqueue({ type: "tcg.start" });
+    runtime.kernel.step();
+    return runtime;
+  }
+
+  it("keeps rush units ready and resolves spells", () => {
+    const runtime = startedCustom();
+    const match = getTcgResource(runtime.kernel.state).match;
+    const player = match.players["p1"]!;
+    match.activePlayer = "p1";
+    player.mana = 10;
+    player.hand = [{ instanceId: "h1", defId: "hasty", damage: 0, ready: true }];
+    dispatch(runtime, "tcg.playCard", { handIndex: 0 });
+    expect(player.board[0]?.ready).toBe(true);
+
+    player.mana = 10;
+    player.hand = [{ instanceId: "s1", defId: "bolt", damage: 0, ready: true }];
+    const opponent = match.players["p2"]!;
+    const hp = opponent.hp;
+    dispatch(runtime, "tcg.playCard", { handIndex: 0 });
+    expect(opponent.hp).toBe(hp - 2);
+    expect(player.hand).toHaveLength(0);
+    expect(player.discard).toHaveLength(1);
+  });
+
+  it("blocks hero attacks while a taunt unit is alive", () => {
+    const runtime = startedCustom();
+    const match = getTcgResource(runtime.kernel.state).match;
+    const player = match.players["p1"]!;
+    const opponent = match.players["p2"]!;
+    match.activePlayer = "p1";
+    player.board = [{ instanceId: "a1", defId: "hasty", damage: 0, ready: true }];
+    opponent.board = [{ instanceId: "w1", defId: "wall", damage: 0, ready: true }];
+    const hp = opponent.hp;
+    dispatch(runtime, "tcg.attack", { attackerId: "a1", target: "hero" });
+    expect(opponent.hp).toBe(hp);
+    dispatch(runtime, "tcg.attack", {
+      attackerId: "a1",
+      target: { instanceId: "w1" },
+    });
+    expect(opponent.board[0]?.damage).toBe(3);
   });
 });

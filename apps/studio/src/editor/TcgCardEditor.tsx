@@ -6,6 +6,10 @@ import {
   readCardDefinition,
   type BalanceVerdict,
   type CardDefinition,
+  type CardKeyword,
+  type CardKind,
+  type CardRarity,
+  type SpellEffectKind,
 } from "@aigm/kit-tcg";
 import type { Asset, Project } from "@aigm/schema";
 import { useCallback, useState } from "react";
@@ -40,6 +44,9 @@ export function TcgCardEditor({
   onUpdate: (mutate: (draft: Project) => void, key?: string) => void;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [filterText, setFilterText] = useState("");
+  const [kindFilter, setKindFilter] = useState<"all" | CardKind>("all");
+  const [sortBy, setSortBy] = useState<"cost" | "name" | "rarity">("cost");
 
   const toggleSelected = (id: string) => {
     setSelected((current) => {
@@ -62,6 +69,11 @@ export function TcgCardEditor({
           health: definition.health,
           text: definition.text,
           artAssetId: definition.artAssetId ?? null,
+          kind: definition.kind ?? "unit",
+          keywords: definition.keywords ?? [],
+          rarity: definition.rarity ?? "common",
+          faction: definition.faction ?? "",
+          ...(definition.spell ? { spell: definition.spell } : {}),
         };
         if (existing) {
           existing.name = definition.name;
@@ -152,6 +164,11 @@ export function TcgCardEditor({
             field === "health" ? clampValue("health", current.health + delta) : current.health,
           text: current.text,
           artAssetId: current.artAssetId ?? null,
+          kind: current.kind ?? "unit",
+          keywords: current.keywords ?? [],
+          rarity: current.rarity ?? "common",
+          faction: current.faction ?? "",
+          ...(current.spell ? { spell: current.spell } : {}),
         };
         if (existing) {
           existing.name = current.name;
@@ -184,6 +201,11 @@ export function TcgCardEditor({
           health: current.health,
           text: current.text,
           artAssetId,
+          kind: current.kind ?? "unit",
+          keywords: current.keywords ?? [],
+          rarity: current.rarity ?? "common",
+          faction: current.faction ?? "",
+          ...(current.spell ? { spell: current.spell } : {}),
         };
         if (existing) {
           existing.components[TCG_CARD_COMPONENT] = components;
@@ -221,6 +243,35 @@ export function TcgCardEditor({
   const cards = Object.values(definitions).sort(
     (left, right) => left.cost - right.cost || left.name.localeCompare(right.name),
   );
+  const rarityOrder: Record<CardRarity, number> = {
+    common: 0,
+    uncommon: 1,
+    rare: 2,
+    legendary: 3,
+  };
+  const visibleCards = cards
+    .filter((definition) => {
+      if (kindFilter !== "all" && (definition.kind ?? "unit") !== kindFilter) {
+        return false;
+      }
+      const needle = filterText.trim().toLowerCase();
+      if (!needle) return true;
+      return (
+        definition.name.toLowerCase().includes(needle) ||
+        definition.id.toLowerCase().includes(needle) ||
+        (definition.faction ?? "").toLowerCase().includes(needle)
+      );
+    })
+    .sort((left, right) => {
+      if (sortBy === "name") return left.name.localeCompare(right.name);
+      if (sortBy === "rarity") {
+        return (
+          rarityOrder[left.rarity ?? "common"] - rarityOrder[right.rarity ?? "common"] ||
+          left.cost - right.cost
+        );
+      }
+      return left.cost - right.cost || left.name.localeCompare(right.name);
+    });
   const assessments = assessCards(definitions);
   const balanceCount = (verdict: BalanceVerdict) =>
     assessments.filter((card) => card.verdict === verdict).length;
@@ -229,7 +280,10 @@ export function TcgCardEditor({
     <section className="card-editor">
       <div className="deck-editor-head">
         <h4>
-          카드 편집 <span className="count">{cards.length} cards</span>
+          카드 편집{" "}
+          <span className="count">
+            {visibleCards.length}/{cards.length} cards
+          </span>
         </h4>
         <div className="card-editor-tools">
           <span className="balance-summary" title="스탯 합계 기준의 휴리스틱">
@@ -300,8 +354,39 @@ export function TcgCardEditor({
         </div>
       )}
 
+      <div className="card-editor-filters">
+        <input
+          className="text-input"
+          aria-label="카드 검색"
+          placeholder="카드 검색"
+          value={filterText}
+          onChange={(event) => setFilterText(event.target.value)}
+        />
+        <select
+          className="select-input"
+          aria-label="카드 종류"
+          value={kindFilter}
+          onChange={(event) => setKindFilter(event.target.value as "all" | CardKind)}
+        >
+          <option value="all">전체 종류</option>
+          <option value="unit">유닛</option>
+          <option value="spell">주문</option>
+        </select>
+        <select
+          className="select-input"
+          aria-label="카드 정렬"
+          value={sortBy}
+          onChange={(event) => setSortBy(event.target.value as "cost" | "name" | "rarity")}
+        >
+          <option value="cost">비용순</option>
+          <option value="name">이름순</option>
+          <option value="rarity">희귀도순</option>
+        </select>
+      </div>
+
       <div className="card-editor-list">
-        {cards.map((definition) => {
+        {visibleCards.length === 0 && <p className="card-note">조건에 맞는 카드가 없습니다.</p>}
+        {visibleCards.map((definition) => {
           const custom = isCustomCard(project, definition.id);
           const builtIn = STARTER_CARDS[definition.id] !== undefined;
           const count = deck.filter((id) => id === definition.id).length;
@@ -329,65 +414,208 @@ export function TcgCardEditor({
                     if (event.key === "Enter") event.currentTarget.blur();
                   }}
                 />
-                <div className="card-stat-inputs">
-                  <label>
-                    비용
-                    <input
-                      className="text-input"
-                      type="number"
-                      min={0}
-                      max={10}
-                      value={definition.cost}
-                      onChange={(event) =>
-                        upsert({
-                          ...definition,
-                          cost: Math.max(
-                            0,
-                            Math.min(10, Math.round(Number(event.target.value) || 0)),
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    공격
-                    <input
-                      className="text-input"
-                      type="number"
-                      min={0}
-                      max={20}
-                      value={definition.attack}
-                      onChange={(event) =>
-                        upsert({
-                          ...definition,
-                          attack: Math.max(
-                            0,
-                            Math.min(20, Math.round(Number(event.target.value) || 0)),
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    체력
-                    <input
-                      className="text-input"
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={definition.health}
-                      onChange={(event) =>
-                        upsert({
-                          ...definition,
-                          health: Math.max(
-                            1,
-                            Math.min(30, Math.round(Number(event.target.value) || 1)),
-                          ),
-                        })
-                      }
-                    />
-                  </label>
+                <div className="card-meta-row">
+                  <select
+                    className="select-input"
+                    aria-label={`${definition.name} 종류`}
+                    value={definition.kind ?? "unit"}
+                    onChange={(event) => {
+                      const kind = event.target.value as CardKind;
+                      upsert({
+                        ...definition,
+                        kind,
+                        spell:
+                          kind === "spell"
+                            ? (definition.spell ?? { kind: "damage", amount: 1 })
+                            : undefined,
+                      });
+                    }}
+                  >
+                    <option value="unit">유닛</option>
+                    <option value="spell">주문</option>
+                  </select>
+                  <select
+                    className="select-input"
+                    aria-label={`${definition.name} 희귀도`}
+                    value={definition.rarity ?? "common"}
+                    onChange={(event) =>
+                      upsert({
+                        ...definition,
+                        rarity: event.target.value as CardRarity,
+                      })
+                    }
+                  >
+                    <option value="common">일반</option>
+                    <option value="uncommon">고급</option>
+                    <option value="rare">희귀</option>
+                    <option value="legendary">전설</option>
+                  </select>
+                  <input
+                    key={`${definition.id}:faction`}
+                    className="text-input card-faction-input"
+                    aria-label={`${definition.name} 진영`}
+                    defaultValue={definition.faction ?? ""}
+                    placeholder="진영"
+                    onBlur={(event) =>
+                      upsert({
+                        ...definition,
+                        faction: event.target.value.trim().slice(0, 40),
+                      })
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                  />
                 </div>
+                {definition.kind === "spell" ? (
+                  <div className="card-stat-inputs">
+                    <label>
+                      비용
+                      <input
+                        className="text-input"
+                        type="number"
+                        min={0}
+                        max={10}
+                        value={definition.cost}
+                        onChange={(event) =>
+                          upsert({
+                            ...definition,
+                            cost: Math.max(
+                              0,
+                              Math.min(10, Math.round(Number(event.target.value) || 0)),
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      효과
+                      <select
+                        className="select-input"
+                        value={(definition.spell ?? { kind: "damage" }).kind}
+                        onChange={(event) =>
+                          upsert({
+                            ...definition,
+                            kind: "spell",
+                            spell: {
+                              kind: event.target.value as SpellEffectKind,
+                              amount: definition.spell?.amount ?? 1,
+                            },
+                          })
+                        }
+                      >
+                        <option value="damage">피해</option>
+                        <option value="heal">회복</option>
+                        <option value="draw">드로우</option>
+                      </select>
+                    </label>
+                    <label>
+                      수치
+                      <input
+                        className="text-input"
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={definition.spell?.amount ?? 1}
+                        onChange={(event) =>
+                          upsert({
+                            ...definition,
+                            kind: "spell",
+                            spell: {
+                              kind: definition.spell?.kind ?? "damage",
+                              amount: Math.max(
+                                1,
+                                Math.min(20, Math.round(Number(event.target.value) || 1)),
+                              ),
+                            },
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <>
+                    <div className="card-stat-inputs">
+                      <label>
+                        비용
+                        <input
+                          className="text-input"
+                          type="number"
+                          min={0}
+                          max={10}
+                          value={definition.cost}
+                          onChange={(event) =>
+                            upsert({
+                              ...definition,
+                              cost: Math.max(
+                                0,
+                                Math.min(10, Math.round(Number(event.target.value) || 0)),
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        공격
+                        <input
+                          className="text-input"
+                          type="number"
+                          min={0}
+                          max={20}
+                          value={definition.attack}
+                          onChange={(event) =>
+                            upsert({
+                              ...definition,
+                              attack: Math.max(
+                                0,
+                                Math.min(20, Math.round(Number(event.target.value) || 0)),
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        체력
+                        <input
+                          className="text-input"
+                          type="number"
+                          min={1}
+                          max={30}
+                          value={definition.health}
+                          onChange={(event) =>
+                            upsert({
+                              ...definition,
+                              health: Math.max(
+                                1,
+                                Math.min(30, Math.round(Number(event.target.value) || 1)),
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                    <div className="card-keyword-row">
+                      {(["taunt", "rush"] as CardKeyword[]).map((keyword) => (
+                        <label key={keyword}>
+                          <input
+                            type="checkbox"
+                            checked={(definition.keywords ?? []).includes(keyword)}
+                            onChange={(event) => {
+                              const current = definition.keywords ?? [];
+                              upsert({
+                                ...definition,
+                                keywords: event.target.checked
+                                  ? [...current, keyword]
+                                  : current.filter((entry) => entry !== keyword),
+                              });
+                            }}
+                          />
+                          {keyword === "taunt" ? "도발" : "돌진"}
+                        </label>
+                      ))}
+                    </div>
+                  </>
+                )}
                 <input
                   className="text-input card-text-input"
                   value={definition.text}
@@ -456,6 +684,19 @@ export function TcgCardEditor({
                     +
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className="ghost-button"
+                  onClick={() =>
+                    upsert({
+                      ...definition,
+                      id: nextCardId(project),
+                      name: `${definition.name} 복사`,
+                    })
+                  }
+                >
+                  복제
+                </button>
                 {custom && (
                   <button
                     type="button"

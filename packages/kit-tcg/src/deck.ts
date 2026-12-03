@@ -245,3 +245,108 @@ export function uniqueDeckPresetName(name: string, taken: readonly string[]): st
   while (taken.includes(`${trimmed} (${index})`)) index += 1;
   return `${trimmed} (${index})`;
 }
+
+export interface DeckValidation {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  min: number;
+  max: number;
+  maxCopies: number;
+}
+
+export function validateDeck(
+  definitions: Record<string, CardDefinition>,
+  deck: readonly string[],
+  options: { min?: number; max?: number; maxCopies?: number } = {},
+): DeckValidation {
+  const min = options.min ?? 10;
+  const max = options.max ?? 30;
+  const maxCopies = options.maxCopies ?? 4;
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (deck.length < min) errors.push(`덱은 최소 ${min}장이어야 합니다.`);
+  if (deck.length > max) errors.push(`덱은 최대 ${max}장까지 가능합니다.`);
+
+  const counts = new Map<string, number>();
+  for (const id of deck) {
+    if (!definitions[id]) {
+      errors.push(`알 수 없는 카드: ${id}`);
+      continue;
+    }
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  for (const [id, count] of counts) {
+    if (count > maxCopies) {
+      errors.push(
+        `${definitions[id]?.name ?? id}은(는) 최대 ${maxCopies}장까지 넣을 수 있습니다.`,
+      );
+    }
+  }
+
+  const spells = deck.filter((id) => definitions[id]?.kind === "spell").length;
+  if (spells === 0) warnings.push("주문 카드가 없습니다.");
+  if (spells > 12) warnings.push("주문 카드 비중이 높습니다.");
+
+  return { ok: errors.length === 0, errors, warnings, min, max, maxCopies };
+}
+
+declare const btoa: (value: string) => string;
+declare const atob: (value: string) => string;
+
+const DECK_CODE_PREFIX = "AIGM1.";
+
+export interface DeckCodePayload {
+  v: 1;
+  name?: string;
+  cards: string[];
+}
+
+export function encodeDeckCode(deck: readonly string[], name?: string): string {
+  const payload: DeckCodePayload = {
+    v: 1,
+    ...(name?.trim() ? { name: name.trim().slice(0, 60) } : {}),
+    cards: [...deck],
+  };
+  const base64 = btoa(encodeURIComponent(JSON.stringify(payload)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+  return `${DECK_CODE_PREFIX}${base64}`;
+}
+
+export function decodeDeckCode(code: string): DeckCodePayload {
+  const trimmed = code.trim();
+  if (!trimmed.startsWith(DECK_CODE_PREFIX)) {
+    throw new Error("AI Game Maker 덱 코드가 아닙니다.");
+  }
+  const encoded = trimmed.slice(DECK_CODE_PREFIX.length);
+  const padded = encoded.replace(/-/g, "+").replace(/_/g, "/");
+  const withPadding = padded.padEnd(padded.length + ((4 - (padded.length % 4)) % 4), "=");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(decodeURIComponent(atob(withPadding)));
+  } catch {
+    throw new Error("덱 코드를 해석할 수 없습니다.");
+  }
+  if (typeof raw !== "object" || raw === null) {
+    throw new Error("덱 코드 형식이 아닙니다.");
+  }
+  const data = raw as Record<string, unknown>;
+  if (data["v"] !== 1) throw new Error("지원하지 않는 덱 코드 버전입니다.");
+  if (!Array.isArray(data["cards"])) throw new Error("덱 코드에 카드 목록이 없습니다.");
+  const cards = data["cards"]
+    .filter((card): card is string => typeof card === "string")
+    .map((card) => card.trim())
+    .filter(Boolean)
+    .slice(0, 60);
+  if (cards.length === 0) throw new Error("덱 코드에 카드가 없습니다.");
+  return {
+    v: 1,
+    ...(typeof data["name"] === "string" && data["name"].trim()
+      ? { name: data["name"].trim().slice(0, 60) }
+      : {}),
+    cards,
+  };
+}

@@ -24,6 +24,12 @@ function cardView(
     damage: card.damage,
     remainingHealth: Math.max(0, definition.health - card.damage),
     ready: card.ready,
+    kind: definition.kind ?? "unit",
+    keywords: definition.keywords ?? [],
+    spell: definition.spell,
+    text: definition.text,
+    rarity: definition.rarity ?? "common",
+    faction: definition.faction ?? "",
   };
 }
 

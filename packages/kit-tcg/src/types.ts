@@ -1,6 +1,16 @@
 /** Key under `world.resources` that holds the TCG match. */
 export const TCG_RESOURCE = "kit.tcg";
 
+export type CardKind = "unit" | "spell";
+export type CardKeyword = "taunt" | "rush";
+export type CardRarity = "common" | "uncommon" | "rare" | "legendary";
+export type SpellEffectKind = "damage" | "heal" | "draw";
+
+export interface SpellEffect {
+  kind: SpellEffectKind;
+  amount: number;
+}
+
 export interface CardDefinition {
   id: string;
   name: string;
@@ -9,6 +19,11 @@ export interface CardDefinition {
   health: number;
   text: string;
   artAssetId?: string | null;
+  kind?: CardKind;
+  keywords?: CardKeyword[];
+  spell?: SpellEffect;
+  rarity?: CardRarity;
+  faction?: string;
 }
 
 export interface CardInstance {
@@ -64,6 +79,12 @@ export interface TcgCardView {
   damage: number;
   remainingHealth: number;
   ready: boolean;
+  kind: CardKind;
+  keywords: CardKeyword[];
+  spell?: SpellEffect;
+  text: string;
+  rarity: CardRarity;
+  faction: string;
 }
 
 export interface TcgPlayerView {

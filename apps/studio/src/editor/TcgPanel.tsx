@@ -3,18 +3,24 @@ import {
   analyzeDeck,
   collectCardDefinitions,
   compareDecks,
+  decodeDeckCode,
+  encodeDeckCode,
+  validateDeck,
   createTcgRuntime,
   getTcgResource,
   readDeckPreset,
   selectTcgView,
   uniqueDeckPresetName,
   simulateTcgGames,
+  type TcgCardView,
   type TcgDeckPreset,
   type TcgSimulationResult,
   type TcgView,
 } from "@aigm/kit-tcg";
 import type { Project } from "@aigm/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { CardArt } from "../components/CardArt";
 import { loadConflictResolution, saveConflictResolution } from "../lib/deckImportPrefs";
 import { confirmAction } from "../lib/dialogs";
@@ -53,6 +59,8 @@ export function TcgPanel({
   const [compareLeft, setCompareLeft] = useState("current");
   const [compareRight, setCompareRight] = useState("current");
   const [presetMessage, setPresetMessage] = useState<string | null>(null);
+  const [deckCodeInput, setDeckCodeInput] = useState("");
+  const [deckCodeMessage, setDeckCodeMessage] = useState<string | null>(null);
   const [pendingPresets, setPendingPresets] = useState<
     { name: string; cards: string[] }[] | null
   >(null);
@@ -77,6 +85,11 @@ export function TcgPanel({
   }, [definitions]);
 
   const deckStats = useMemo(() => analyzeDeck(definitions, deck), [definitions, deck]);
+  const deckValidation = useMemo(() => validateDeck(definitions, deck), [definitions, deck]);
+  const deckCode = useMemo(
+    () => encodeDeckCode(deck, project.meta.name),
+    [deck, project.meta.name],
+  );
   const curveMax = Math.max(1, ...Object.values(deckStats.manaCurve));
 
   const presets = project.entities
@@ -282,6 +295,43 @@ export function TcgPanel({
   };
   const comparison = compareDecks(definitions, deckFor(compareLeft), deckFor(compareRight));
 
+  const copyDeckCode = async () => {
+    try {
+      if (isTauri()) {
+        await writeText(deckCode);
+      } else {
+        await navigator.clipboard.writeText(deckCode);
+      }
+      setDeckCodeMessage("덱 코드를 복사했습니다.");
+    } catch {
+      setDeckCodeMessage("덱 코드를 복사하지 못했습니다.");
+    }
+  };
+
+  const applyDeckCode = () => {
+    try {
+      const payload = decodeDeckCode(deckCodeInput);
+      const valid = payload.cards.filter((id) => definitionsRef.current[id] !== undefined);
+      if (valid.length === 0) {
+        setDeckCodeMessage("덱 코드에 유효한 카드가 없습니다.");
+        return;
+      }
+      onUpdate((draft) => {
+        draft.settings.kits.tcg.playerDeck = valid;
+      }, "tcg:deck:code");
+      setDeckCodeMessage(
+        `${valid.length}장을 적용했습니다.${
+          valid.length !== payload.cards.length
+            ? ` (알 수 없는 카드 ${payload.cards.length - valid.length}장 제외)`
+            : ""
+        }`,
+      );
+      setDeckCodeInput("");
+    } catch (error) {
+      setDeckCodeMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const assetById = useMemo(
     () => new Map(project.assets.map((asset) => [asset.id, asset])),
     [project.assets],
@@ -382,6 +432,19 @@ export function TcgPanel({
 
   const activePlayer = view.players.find((player) => player.id === view.activePlayer);
   const activeMana = activePlayer?.mana ?? 0;
+  const opponent = view.players.find((player) => player.id !== view.activePlayer);
+  const enemyTaunts = opponent?.board.filter((card) => card.keywords.includes("taunt")) ?? [];
+
+  const spellLabel = (card: TcgCardView): string => {
+    if (!card.spell) return "";
+    const suffix =
+      card.spell.kind === "damage"
+        ? `영웅 ${card.spell.amount} 피해`
+        : card.spell.kind === "heal"
+          ? `영웅 +${card.spell.amount}`
+          : `${card.spell.amount} 드로우`;
+    return suffix;
+  };
 
   return (
     <div className="tcg-panel">
@@ -426,7 +489,7 @@ export function TcgPanel({
           <button
             type="button"
             className="toolbar-button primary"
-            disabled={deck.length < 5}
+            disabled={!deckValidation.ok}
             onClick={() => startGame(autoOpponent)}
           >
             새 게임
@@ -453,7 +516,10 @@ export function TcgPanel({
               <div className="tcg-units">
                 {player.board.map((card) => {
                   const canSelect = isActive && card.ready && view.status === "playing";
-                  const canTarget = !isActive && attacker !== null;
+                  const canTarget =
+                    !isActive &&
+                    attacker !== null &&
+                    (enemyTaunts.length === 0 || card.keywords.includes("taunt"));
                   const selected = attacker === card.instanceId;
                   return (
                     <button
@@ -479,6 +545,12 @@ export function TcgPanel({
                       <span className="tcg-card-stats">
                         {card.attack}/{card.remainingHealth}
                       </span>
+                      {card.keywords.includes("taunt") && (
+                        <span className="tcg-keyword">도발</span>
+                      )}
+                      {card.keywords.includes("rush") && (
+                        <span className="tcg-keyword">돌진</span>
+                      )}
                     </button>
                   );
                 })}
@@ -506,8 +578,9 @@ export function TcgPanel({
                 <span>{card.cost}</span>
               </div>
               <p>
-                {card.attack}/{card.health}
+                {card.kind === "spell" ? spellLabel(card) : `${card.attack}/${card.health}`}
               </p>
+              <p className="tcg-card-text">{card.text}</p>
               <button
                 type="button"
                 className="toolbar-button"
@@ -529,6 +602,8 @@ export function TcgPanel({
             <button
               type="button"
               className="toolbar-button primary"
+              disabled={enemyTaunts.length > 0}
+              title={enemyTaunts.length > 0 ? "도발 유닛을 먼저 공격해야 합니다." : undefined}
               onClick={() => attack("hero")}
             >
               적 영웅 공격
@@ -539,7 +614,9 @@ export function TcgPanel({
           </>
         ) : (
           <span className="inspector-hint">
-            준비된 유닛을 선택한 뒤 적 유닛 또는 영웅을 공격하세요.
+            {enemyTaunts.length > 0
+              ? "도발 유닛을 먼저 공격해야 합니다."
+              : "준비된 유닛을 선택한 뒤 적 유닛 또는 영웅을 공격하세요."}
           </span>
         )}
         <span className="tcg-spacer" />
@@ -652,12 +729,49 @@ export function TcgPanel({
             <button
               type="button"
               className="toolbar-button"
-              disabled={deck.length < 5}
+              disabled={!deckValidation.ok}
               onClick={() => startGame(autoOpponent)}
             >
               적용 후 새 게임
             </button>
           </div>
+          <div className={`deck-legality ${deckValidation.ok ? "ok" : "bad"}`}>
+            <strong>{deckValidation.ok ? "덱 합법" : "덱 오류"}</strong>
+            {deckValidation.errors.length > 0 && (
+              <span>{deckValidation.errors.join(" · ")}</span>
+            )}
+            {deckValidation.warnings.length > 0 && (
+              <span>{deckValidation.warnings.join(" · ")}</span>
+            )}
+          </div>
+          <div className="deck-code">
+            <input
+              className="text-input"
+              readOnly
+              aria-label="덱 코드"
+              value={deckCode}
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <button type="button" className="ghost-button" onClick={() => void copyDeckCode()}>
+              코드 복사
+            </button>
+            <input
+              className="text-input"
+              aria-label="덱 코드 입력"
+              placeholder="덱 코드 붙여넣기"
+              value={deckCodeInput}
+              onChange={(event) => setDeckCodeInput(event.target.value)}
+            />
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={!deckCodeInput.trim()}
+              onClick={applyDeckCode}
+            >
+              코드 적용
+            </button>
+          </div>
+          {deckCodeMessage && <p className="card-note">{deckCodeMessage}</p>}
           <div className="deck-stats">
             <span>
               <strong>{deckStats.cards}</strong> cards
