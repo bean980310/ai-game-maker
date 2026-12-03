@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 13 — 덱 묶음 · 난이도 제안 · 복사 형식 · 이력 필터**
+현재 단계: **Production Beta · Sprint 14 — 병합 미리보기 · 일괄 제안 · 복사 템플릿 · 이력 내보내기**
 
 ## 구성
 
@@ -515,6 +515,15 @@ pnpm test:e2e
 - **클립보드 복사 형식**: 검색 결과를 Markdown/JSON/Text 중 선택해 복사합니다.
 - **확장 이력 필터**: 가져오기/교체/삭제 이력을 action별로 필터링합니다.
 
+## Production Beta · Sprint 14 (미리보기 & 내보내기)
+
+- **덱 묶음 병합 미리보기**: 가져온 프리셋을 바로 저장하지 않고 이름/카드 수를
+  확인한 뒤, 체크한 프리셋만 프로젝트에 추가합니다.
+- **적 난이도 일괄 제안**: 모든 커스텀 적에 20판 시뮬레이션을 돌려 tier를 한 번에
+  갱신합니다.
+- **클립보드 복사 템플릿**: Markdown 복사 시 `기본/간단/리포트` 템플릿을 선택합니다.
+- **확장 이력 내보내기**: 매니페스트 변경 이력을 JSON 또는 Markdown 파일로 저장합니다.
+
 ## AI 서비스 사용자 지정 (S10)
 
 시스템 탭의 **생성 서비스 설정**에서 다음을 바꿀 수 있습니다.
@@ -569,6 +578,9 @@ pnpm build:app:debug
   `APPLE_ID`/`APPLE_PASSWORD`(앱 전용 암호)/`APPLE_TEAM_ID`가 필요합니다.
 - Personal Team의 Apple Development 인증서는 로컬/내부 서명에는 사용할 수 있지만
   노타리제이션과 공개 배포에는 사용할 수 없습니다.
+- Apple Development로 서명한 앱은 `codesign --verify --deep --strict`를 통과하지만
+  `spctl -a`에서는 rejected로 표시됩니다(노타리제이션 없음). 로컬/내부 실행에는
+  문제가 없습니다.
 
 ### Python 사이드카
 
@@ -823,9 +835,17 @@ Production Beta Sprint 13:
 - [x] 확장 매니페스트 이력 필터
 - [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 29 · kit-trpg 11 · kit-rpg 20 · extensions 6 · python 25 · rust 41 (+3 integration) · e2e 15
 
+Production Beta Sprint 14:
+
+- [x] 덱 묶음 가져오기 미리보기 + 선택 병합
+- [x] 적 난이도 전체 일괄 제안
+- [x] 클립보드 Markdown 템플릿 (기본/간단/리포트)
+- [x] 확장 매니페스트 이력 JSON/Markdown 내보내기
+- [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 29 · kit-trpg 11 · kit-rpg 20 · extensions 6 · python 25 · rust 41 (+3 integration) · e2e 15
+
 ## 참고
 
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 14 — 덱 묶음 병합 미리보기, 적 난이도 일괄 제안, 검색 결과 클립보드 템플릿, 확장 이력 내보내기.
+- 다음: Sprint 15 — 덱 묶음 충돌 해소, 적 난이도 추천 근거 표시, 클립보드 템플릿 사용자 정의, 이력 복원.

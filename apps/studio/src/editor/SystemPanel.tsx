@@ -28,6 +28,7 @@ import { validateExternalManifests, type ValidatedExternalManifest } from "../li
 import { confirmAction } from "../lib/dialogs";
 import {
   deleteExternalManifest,
+  exportExtensionHistory,
   getExtensionHistory,
   importExtensionManifest,
   openExtensionsDir,
@@ -320,6 +321,7 @@ export function SystemPanel({
   const [historyFilter, setHistoryFilter] = useState<"all" | "import" | "replace" | "delete">(
     "all",
   );
+  const [historyMessage, setHistoryMessage] = useState<string | null>(null);
 
   const runExtensionScan = useCallback(async () => {
     setScanState({ state: "working" });
@@ -655,8 +657,25 @@ export function SystemPanel({
                 <option value="replace">교체</option>
                 <option value="delete">삭제</option>
               </select>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={history.length === 0}
+                onClick={() => {
+                  void exportExtensionHistory(history)
+                    .then((path) => {
+                      if (path) setHistoryMessage(`저장됨: ${path}`);
+                    })
+                    .catch((error: unknown) => {
+                      setHistoryMessage(error instanceof Error ? error.message : String(error));
+                    });
+                }}
+              >
+                이력 내보내기
+              </button>
             </div>
           )}
+          {historyMessage && <p className="card-note">{historyMessage}</p>}
           {history && (
             <ul className="manifest-list">
               {history.length === 0 && (

@@ -3,7 +3,12 @@ import type { Project } from "@aigm/schema";
 import { isTauri } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { exportSearchResults, toMarkdown, toPlainText } from "../lib/searchExport";
+import {
+  exportSearchResults,
+  toClipboardText,
+  toPlainText,
+  type ClipboardTemplate,
+} from "../lib/searchExport";
 import type { Selection } from "./useProjectEditor";
 
 type SearchScope = "all" | "entity" | "flow" | "dialogue" | "node" | "asset";
@@ -142,6 +147,7 @@ export function ProjectSearch({
   const [active, setActive] = useState(0);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [copyFormat, setCopyFormat] = useState<"markdown" | "json" | "text">("markdown");
+  const [copyTemplate, setCopyTemplate] = useState<ClipboardTemplate>("default");
   const [exportState, setExportState] = useState<
     | { state: "idle" }
     | { state: "working" }
@@ -192,7 +198,7 @@ export function ProjectSearch({
             )
           : copyFormat === "text"
             ? toPlainText(items, meta)
-            : toMarkdown(items, meta);
+            : toClipboardText(items, meta, copyTemplate);
       await writeText(content);
       setCopyState("copied");
       setTimeout(() => setCopyState("idle"), 1500);
@@ -313,6 +319,17 @@ export function ProjectSearch({
                 <option value="markdown">Markdown</option>
                 <option value="json">JSON</option>
                 <option value="text">Text</option>
+              </select>
+              <select
+                className="select-input search-copy-format"
+                aria-label="복사 템플릿"
+                value={copyTemplate}
+                disabled={copyFormat !== "markdown"}
+                onChange={(event) => setCopyTemplate(event.target.value as ClipboardTemplate)}
+              >
+                <option value="default">기본</option>
+                <option value="compact">간단</option>
+                <option value="report">리포트</option>
               </select>
               <button
                 type="button"

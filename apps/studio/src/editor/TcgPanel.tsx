@@ -51,6 +51,10 @@ export function TcgPanel({
   const [compareLeft, setCompareLeft] = useState("current");
   const [compareRight, setCompareRight] = useState("current");
   const [presetMessage, setPresetMessage] = useState<string | null>(null);
+  const [pendingPresets, setPendingPresets] = useState<
+    { name: string; cards: string[] }[] | null
+  >(null);
+  const [pendingSelected, setPendingSelected] = useState<Set<number>>(new Set());
 
   const deck = project.settings.kits.tcg.playerDeck;
   const deckRef = useRef(deck);
@@ -117,28 +121,42 @@ export function TcgPanel({
         setPresetError("가져온 프리셋에 유효한 카드가 5장 이상인 덱이 없습니다.");
         return;
       }
-      onUpdate((draft) => {
-        for (const document of prepared) {
-          let index = 1;
-          while (draft.entities.some((entity) => entity.id === `deck-${index}`)) {
-            index += 1;
-          }
-          draft.entities.push({
-            id: `deck-${index}`,
-            kind: "tcg.deck",
-            name: document.name,
-            tags: ["imported"],
-            components: {
-              [TCG_DECK_COMPONENT]: { cards: document.cards },
-            },
-          });
-        }
-      }, "tcg:deck:import");
       setPresetError(null);
-      setPresetMessage(`${prepared.length}개 프리셋을 가져왔습니다.`);
+      setPendingPresets(prepared);
+      setPendingSelected(new Set(prepared.map((_, index) => index)));
+      setPresetMessage(null);
     } catch (error) {
       setPresetError(error instanceof Error ? error.message : String(error));
     }
+  };
+
+  const confirmPendingImport = () => {
+    if (!pendingPresets) return;
+    const selected = pendingPresets.filter((_, index) => pendingSelected.has(index));
+    if (selected.length === 0) {
+      setPresetError("가져올 프리셋을 선택하세요.");
+      return;
+    }
+    onUpdate((draft) => {
+      for (const document of selected) {
+        let index = 1;
+        while (draft.entities.some((entity) => entity.id === `deck-${index}`)) {
+          index += 1;
+        }
+        draft.entities.push({
+          id: `deck-${index}`,
+          kind: "tcg.deck",
+          name: document.name,
+          tags: ["imported"],
+          components: {
+            [TCG_DECK_COMPONENT]: { cards: document.cards },
+          },
+        });
+      }
+    }, "tcg:deck:import");
+    setPresetMessage(`${selected.length}개 프리셋을 가져왔습니다.`);
+    setPendingPresets(null);
+    setPendingSelected(new Set());
   };
 
   const exportAllPresets = async () => {
@@ -676,6 +694,54 @@ export function TcgPanel({
             </div>
             {presetError && <p className="generation-error">{presetError}</p>}
             {presetMessage && <p className="card-note">{presetMessage}</p>}
+            {pendingPresets && (
+              <div className="preset-preview">
+                <div className="deck-editor-head">
+                  <h4>가져오기 미리보기</h4>
+                  <div className="campaign-add">
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => {
+                        setPendingPresets(null);
+                        setPendingSelected(new Set());
+                      }}
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      className="toolbar-button"
+                      onClick={confirmPendingImport}
+                    >
+                      선택 가져오기
+                    </button>
+                  </div>
+                </div>
+                <ul className="preset-preview-list">
+                  {pendingPresets.map((preset, index) => (
+                    <li key={`${preset.name}:${index}`}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={pendingSelected.has(index)}
+                          onChange={() =>
+                            setPendingSelected((current) => {
+                              const next = new Set(current);
+                              if (next.has(index)) next.delete(index);
+                              else next.add(index);
+                              return next;
+                            })
+                          }
+                        />
+                        <strong>{preset.name}</strong>
+                        <span>{preset.cards.length} cards</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {presets.length === 0 ? (
               <p className="card-note">
                 현재 덱을 이름으로 저장해 두면 다른 덱 구성과 비교할 수 있습니다.

@@ -34,6 +34,39 @@ export function toMarkdown(
   return lines.join("\n");
 }
 
+export type ClipboardTemplate = "default" | "compact" | "report";
+
+export function toClipboardText(
+  items: readonly ProjectSearchResult[],
+  meta: SearchExportMeta,
+  template: ClipboardTemplate,
+): string {
+  if (template === "compact") {
+    return [
+      `검색: ${meta.query || "(없음)"} (${items.length})`,
+      "",
+      ...items.map((item) => `- [${item.group}] ${item.label} — ${item.detail}`),
+      "",
+    ].join("\n");
+  }
+  if (template === "report") {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      counts.set(item.group, (counts.get(item.group) ?? 0) + 1);
+    }
+    return [
+      "# AI Game Maker 검색 리포트",
+      `- 검색어: ${meta.query || "(없음)"}`,
+      `- 범위: ${meta.scope}`,
+      `- 결과: ${items.length}`,
+      ...Array.from(counts, ([group, count]) => `- ${group}: ${count}`),
+      "",
+      toMarkdown(items, meta),
+    ].join("\n");
+  }
+  return toMarkdown(items, meta);
+}
+
 export function toPlainText(
   items: readonly ProjectSearchResult[],
   meta: SearchExportMeta,

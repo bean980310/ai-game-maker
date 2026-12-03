@@ -1,6 +1,6 @@
 import { validateExtensionManifest, type KitExtension } from "@aigm/extensions";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 export interface ExternalManifestFile {
   file: string;
@@ -70,4 +70,33 @@ export interface ExtensionHistoryEntry {
 
 export function getExtensionHistory(): Promise<ExtensionHistoryEntry[]> {
   return invoke<ExtensionHistoryEntry[]>("extensions_history");
+}
+
+export async function exportExtensionHistory(
+  entries: readonly ExtensionHistoryEntry[],
+): Promise<string | null> {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  const destination = await save({
+    title: "확장 이력 내보내기",
+    defaultPath: `extension-history-${stamp}.json`,
+    filters: [
+      { name: "JSON", extensions: ["json"] },
+      { name: "Markdown", extensions: ["md"] },
+    ],
+  });
+  if (!destination) return null;
+  const content = destination.toLowerCase().endsWith(".md")
+    ? [
+        "# AI Game Maker 확장 매니페스트 이력",
+        "",
+        "| 시각 | 작업 | 파일 |",
+        "| --- | --- | --- |",
+        ...entries.map(
+          (entry) =>
+            `| ${new Date(entry.at).toISOString()} | ${entry.action} | ${entry.file} |`,
+        ),
+        "",
+      ].join("\n")
+    : JSON.stringify(entries, null, 2);
+  return invoke<string>("export_text_file", { destination, content });
 }

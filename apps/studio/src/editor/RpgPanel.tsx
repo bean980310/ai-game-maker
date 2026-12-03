@@ -50,6 +50,7 @@ export function RpgPanel({
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchReport, setBatchReport] = useState<RpgEnemyBatchResult[] | null>(null);
   const [enemyMessage, setEnemyMessage] = useState<string | null>(null);
+  const [suggestBusy, setSuggestBusy] = useState(false);
   const [simReport, setSimReport] = useState<RpgSimulationResult | null>(null);
 
   const publish = useCallback(() => {
@@ -128,6 +129,39 @@ export function RpgPanel({
     const suggestion = suggestDifficulty(enemy, { games: 40, seed: 20260101 });
     updateEnemy(entity, { tier: suggestion.tier });
     setEnemyMessage(`${enemy.name}: ${suggestion.tier} 추천 (승률 ${suggestion.winRate}%)`);
+  };
+
+  const suggestAll = () => {
+    if (enemies.length === 0) return;
+    setSuggestBusy(true);
+    setTimeout(() => {
+      try {
+        const updates = enemies.map(({ entity, enemy }) => ({
+          entityId: entity.id,
+          tier: suggestDifficulty(enemy, { games: 20, seed: 20260101 }).tier,
+        }));
+        onUpdate((draft) => {
+          for (const update of updates) {
+            const target = draft.entities.find((candidate) => candidate.id === update.entityId);
+            if (!target) continue;
+            const current = readRpgEnemyDefinition(target);
+            if (!current) continue;
+            target.components[RPG_ENEMY_COMPONENT] = {
+              hp: current.hp,
+              maxHp: current.maxHp,
+              attack: current.attack,
+              defense: current.defense,
+              xp: current.xp,
+              tier: update.tier,
+              group: current.group,
+            };
+          }
+        }, "rpg:enemies:suggest");
+        setEnemyMessage(`${updates.length}개 적 난이도를 갱신했습니다.`);
+      } finally {
+        setSuggestBusy(false);
+      }
+    }, 20);
   };
 
   const runEnemyBatch = () => {
@@ -346,6 +380,14 @@ export function RpgPanel({
               적 편집 <span className="count">{enemies.length}</span>
             </h4>
             <div className="campaign-add">
+              <button
+                type="button"
+                className="toolbar-button"
+                disabled={enemies.length === 0 || suggestBusy}
+                onClick={suggestAll}
+              >
+                {suggestBusy ? "제안 중…" : "전체 제안"}
+              </button>
               <button
                 type="button"
                 className="toolbar-button"
