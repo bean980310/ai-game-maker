@@ -16,6 +16,7 @@ export interface VnLine {
   speakerName: string;
   text: string;
   voiceAssetId: string | null;
+  sfxAssetId: string | null;
 }
 
 export interface VnChoice {
@@ -75,6 +76,7 @@ export interface VnView {
   speaker: { id: string; name: string } | null;
   text: string | null;
   voiceAssetId: string | null;
+  sfxAssetId: string | null;
   prompt: string | null;
   choices: VnChoice[];
   background: VnBackgroundView | null;

@@ -113,6 +113,23 @@ test.describe("TCG card editor", () => {
   });
 });
 
+test.describe("TCG card sets", () => {
+  test("assigns a card to a collection set and filters by it", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("button", { name: /카드 편집/ }).click();
+    await page.getByRole("button", { name: "새 카드", exact: true }).click();
+
+    const setInput = page.getByLabel("새 카드 세트");
+    await setInput.fill("별빛");
+    await setInput.blur();
+
+    await page.getByLabel("카드 세트", { exact: true }).selectOption("별빛");
+    await expect(page.locator(".card-editor-row")).toHaveCount(1);
+    await expect(page.locator(".card-editor-row .card-name-input")).toHaveValue("새 카드");
+  });
+});
+
 test.describe("TRPG campaign", () => {
   test("adds a campaign scene", async ({ page }) => {
     await page.goto("/");
@@ -320,6 +337,24 @@ test.describe("VN story tools", () => {
     await page.getByRole("button", { name: "+ 노드", exact: true }).click();
     await expect(page.locator(".story-table")).toContainText("choice");
     await expect(page.getByRole("button", { name: /검사/ })).not.toContainText("0/0");
+  });
+
+  test("saves and loads VN progress", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "프리뷰", exact: true }).click();
+    await expect(page.locator(".vn-canvas")).toBeVisible({ timeout: 15000 });
+
+    const node = page.locator(".vn-meta code").nth(1);
+    const firstNode = await node.textContent();
+    const controls = page.locator(".vn-controls");
+    await controls.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(page.locator(".vn-save-message")).toContainText("저장됨");
+
+    await page.getByRole("button", { name: /다음/ }).click();
+    await expect(node).not.toHaveText(firstNode ?? "");
+
+    await controls.getByRole("button", { name: "불러오기", exact: true }).click();
+    await expect(node).toHaveText(firstNode ?? "");
   });
 });
 

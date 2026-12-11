@@ -135,6 +135,17 @@ export function lintVnProject(project: Project): VnLintReport {
             ),
           );
         }
+        if (data.sfxAssetId && !assetById.has(data.sfxAssetId)) {
+          issues.push(
+            issue(
+              "warning",
+              "missing-sfx",
+              `SFX 에셋 "${data.sfxAssetId}"를 찾을 수 없습니다.`,
+              flow.id,
+              node.id,
+            ),
+          );
+        }
         for (const spriteId of data.sprites ?? []) {
           if (!entityById.has(spriteId)) {
             issues.push(

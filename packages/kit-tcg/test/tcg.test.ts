@@ -1,6 +1,7 @@
 import { verifyReplay } from "@aigm/engine";
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_CARD_SET,
   STARTER_CARDS,
   STARTER_DECK,
   STARTER_SPELL,
@@ -18,6 +19,7 @@ import {
   readDeckPreset,
   assessCards,
   collectCardDefinitions,
+  collectCardSets,
   createTcgRuntime,
   getTcgResource,
   readCardDefinition,
@@ -255,7 +257,33 @@ describe("card definitions", () => {
       keywords: [],
       rarity: "common",
       faction: "",
+      set: "",
     });
+  });
+
+  it("groups cards into collection sets", () => {
+    const definitions = collectCardDefinitions([
+      {
+        id: "ember",
+        name: "불꽃",
+        components: {
+          "tcg.card": { cost: 1, attack: 1, health: 1, set: "별빛", rarity: "rare" },
+        },
+      },
+      {
+        id: "frost",
+        name: "서리",
+        components: {
+          "tcg.card": { cost: 2, attack: 2, health: 2, set: "별빛", rarity: "common" },
+        },
+      },
+    ]);
+    const sets = collectCardSets(definitions);
+    const starlight = sets.find((entry) => entry.name === "별빛");
+    expect(starlight?.count).toBe(2);
+    expect(starlight?.rarities.rare).toBe(1);
+    expect(starlight?.rarities.common).toBe(1);
+    expect(sets.find((entry) => entry.name === DEFAULT_CARD_SET)?.count).toBe(4);
   });
 
   it("falls back to safe defaults without a component", () => {

@@ -899,6 +899,13 @@ body {
   background: rgba(124, 245, 196, 0.08);
 }
 
+.vn-save-message {
+  margin: 6px 0 0;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text-faint);
+}
+
 .vn-button-primary:hover:not(:disabled) {
   border-color: var(--accent);
   background: rgba(124, 245, 196, 0.14);
@@ -4529,6 +4536,26 @@ body {
 
 .card-faction-input {
   width: 120px;
+}
+
+.card-set-input {
+  width: 110px;
+}
+
+.card-set-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.card-set-summary .card-note {
+  margin: 0;
+}
+
+.bulk-set {
+  width: 130px;
 }
 
 .card-keyword-row {

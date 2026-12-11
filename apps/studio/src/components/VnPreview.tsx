@@ -1,6 +1,13 @@
 import type { GameCommand } from "@aigm/engine";
 import { fetchAssetPreview } from "../lib/jobs";
-import { createVnRuntime, selectVnView, type VnView } from "@aigm/kit-vn";
+import {
+  createVnRuntime,
+  normalizeVnSave,
+  selectVnView,
+  snapshotVnSaveFromWorld,
+  vnSaveKey,
+  type VnView,
+} from "@aigm/kit-vn";
 import type { Project } from "@aigm/schema";
 import { VnAudio, VnStage } from "@aigm/runtime-web";
 import { isTauri } from "@tauri-apps/api/core";
@@ -34,12 +41,14 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const pendingImagesRef = useRef<Record<string, string>>({});
   const audioMapRef = useRef<Record<string, string>>({});
   const musicMapRef = useRef<Record<string, string>>({});
+  const sfxMapRef = useRef<Record<string, string>>({});
   const [audio] = useState(() => new VnAudio(project.settings.audio));
 
   const [view, setView] = useState<VnView | null>(null);
   const [tick, setTick] = useState(0);
   const [stageError, setStageError] = useState<string | null>(null);
   const [auto, setAuto] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   useEffect(() => {
     projectRef.current = project;
@@ -57,6 +66,11 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
         next.background?.musicAssetId
           ? musicMapRef.current[next.background.musicAssetId]
           : undefined,
+      );
+      audio.playSfx(
+        next.sfxAssetId,
+        next.sfxAssetId ? sfxMapRef.current[next.sfxAssetId] : undefined,
+        `${next.nodeId ?? ""}:${next.history.length}`,
       );
     },
     [audio],
@@ -103,13 +117,20 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     if (!isTauri() || !projectRoot) {
       pendingImagesRef.current = {};
       audioMapRef.current = {};
+      musicMapRef.current = {};
+      sfxMapRef.current = {};
       return;
     }
     let cancelled = false;
     void (async () => {
       const entries = await Promise.all(
         project.assets.map(async (asset) => {
-          if (asset.kind !== "image" && asset.kind !== "voice" && asset.kind !== "music") {
+          if (
+            asset.kind !== "image" &&
+            asset.kind !== "voice" &&
+            asset.kind !== "music" &&
+            asset.kind !== "sfx"
+          ) {
             return null;
           }
           const url = await fetchAssetPreview(projectRoot, asset.logicalPath).catch(() => null);
@@ -120,15 +141,18 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
       const images: Record<string, string> = {};
       const voice: Record<string, string> = {};
       const music: Record<string, string> = {};
+      const sfx: Record<string, string> = {};
       for (const entry of entries) {
         if (!entry) continue;
         const [id, kind, url] = entry;
         if (kind === "image") images[id] = url;
         else if (kind === "voice") voice[id] = url;
-        else music[id] = url;
+        else if (kind === "music") music[id] = url;
+        else sfx[id] = url;
       }
       audioMapRef.current = voice;
       musicMapRef.current = music;
+      sfxMapRef.current = sfx;
       await applyImages(images);
       playAudioFor(viewRef.current);
     })();
@@ -199,6 +223,37 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
       kernelRef.current = null;
     };
   }, [runToken, publish, audio]);
+
+  const saveGame = () => {
+    const kernel = kernelRef.current;
+    if (!kernel) return;
+    try {
+      const save = snapshotVnSaveFromWorld(kernel.state);
+      localStorage.setItem(vnSaveKey(project.meta.id), JSON.stringify(save));
+      setSaveMessage(`저장됨 · ${new Date(save.savedAt).toLocaleTimeString("ko-KR")}`);
+    } catch (error) {
+      setSaveMessage(errorMessage(error));
+    }
+  };
+
+  const loadGame = () => {
+    try {
+      const raw = localStorage.getItem(vnSaveKey(project.meta.id));
+      if (!raw) {
+        setSaveMessage("저장된 세이브가 없습니다.");
+        return;
+      }
+      const save = normalizeVnSave(JSON.parse(raw));
+      if (!save) {
+        setSaveMessage("세이브 데이터를 읽을 수 없습니다.");
+        return;
+      }
+      dispatch({ type: "vn.load", payload: save });
+      setSaveMessage(`불러옴 · ${new Date(save.savedAt).toLocaleTimeString("ko-KR")}`);
+    } catch (error) {
+      setSaveMessage(errorMessage(error));
+    }
+  };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = viewRef.current;
@@ -308,11 +363,18 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
           >
             다시 시작
           </button>
+          <button type="button" className="vn-button" onClick={saveGame}>
+            저장
+          </button>
+          <button type="button" className="vn-button" onClick={loadGame}>
+            불러오기
+          </button>
         </div>
+        {saveMessage && <p className="vn-save-message">{saveMessage}</p>}
 
         <div className="vn-volume">
           <h4>audio</h4>
-          {(["master", "bgm", "voice"] as const).map((key) => (
+          {(["master", "bgm", "voice", "sfx"] as const).map((key) => (
             <label key={key}>
               <span>{key}</span>
               <input

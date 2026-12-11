@@ -28,6 +28,7 @@ export const VnLineDataSchema = z.object({
   sprites: z.array(z.string()).optional(),
   prompt: z.string().optional(),
   voiceAssetId: z.string().optional(),
+  sfxAssetId: z.string().optional(),
 });
 
 export type VnLineData = z.infer<typeof VnLineDataSchema>;

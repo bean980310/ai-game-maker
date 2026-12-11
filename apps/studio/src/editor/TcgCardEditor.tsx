@@ -1,8 +1,10 @@
 import {
+  DEFAULT_CARD_SET,
   STARTER_CARDS,
   TCG_CARD_COMPONENT,
   assessCard,
   assessCards,
+  collectCardSets,
   readCardDefinition,
   type BalanceVerdict,
   type CardDefinition,
@@ -46,6 +48,7 @@ export function TcgCardEditor({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filterText, setFilterText] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | CardKind>("all");
+  const [setFilter, setSetFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"cost" | "name" | "rarity">("cost");
 
   const toggleSelected = (id: string) => {
@@ -73,6 +76,7 @@ export function TcgCardEditor({
           keywords: definition.keywords ?? [],
           rarity: definition.rarity ?? "common",
           faction: definition.faction ?? "",
+          set: definition.set ?? "",
           ...(definition.spell ? { spell: definition.spell } : {}),
         };
         if (existing) {
@@ -168,6 +172,7 @@ export function TcgCardEditor({
           keywords: current.keywords ?? [],
           rarity: current.rarity ?? "common",
           faction: current.faction ?? "",
+          set: current.set ?? "",
           ...(current.spell ? { spell: current.spell } : {}),
         };
         if (existing) {
@@ -205,6 +210,7 @@ export function TcgCardEditor({
           keywords: current.keywords ?? [],
           rarity: current.rarity ?? "common",
           faction: current.faction ?? "",
+          set: current.set ?? "",
           ...(current.spell ? { spell: current.spell } : {}),
         };
         if (existing) {
@@ -220,6 +226,43 @@ export function TcgCardEditor({
         }
       }
     }, "tcg-bulk:art");
+  };
+
+  const bulkSet = (set: string) => {
+    if (selected.size === 0) return;
+    onUpdate((draft) => {
+      for (const id of selected) {
+        const existing = draft.entities.find(
+          (entity) => entity.id === id && entity.kind === "card",
+        );
+        const current = existing ? readCardDefinition(existing) : definitions[id];
+        if (!current) continue;
+        const components = {
+          cost: current.cost,
+          attack: current.attack,
+          health: current.health,
+          text: current.text,
+          artAssetId: current.artAssetId ?? null,
+          kind: current.kind ?? "unit",
+          keywords: current.keywords ?? [],
+          rarity: current.rarity ?? "common",
+          faction: current.faction ?? "",
+          set,
+          ...(current.spell ? { spell: current.spell } : {}),
+        };
+        if (existing) {
+          existing.components[TCG_CARD_COMPONENT] = components;
+        } else {
+          draft.entities.push({
+            id,
+            kind: "card",
+            name: current.name,
+            tags: [],
+            components: { [TCG_CARD_COMPONENT]: components },
+          });
+        }
+      }
+    }, "tcg-bulk:set");
   };
 
   const bulkDelete = async () => {
@@ -243,6 +286,7 @@ export function TcgCardEditor({
   const cards = Object.values(definitions).sort(
     (left, right) => left.cost - right.cost || left.name.localeCompare(right.name),
   );
+  const sets = collectCardSets(definitions);
   const rarityOrder: Record<CardRarity, number> = {
     common: 0,
     uncommon: 1,
@@ -252,6 +296,9 @@ export function TcgCardEditor({
   const visibleCards = cards
     .filter((definition) => {
       if (kindFilter !== "all" && (definition.kind ?? "unit") !== kindFilter) {
+        return false;
+      }
+      if (setFilter !== "all" && (definition.set?.trim() || DEFAULT_CARD_SET) !== setFilter) {
         return false;
       }
       const needle = filterText.trim().toLowerCase();
@@ -294,6 +341,27 @@ export function TcgCardEditor({
             새 카드
           </button>
         </div>
+      </div>
+
+      <div className="card-set-summary">
+        <span className="card-note">컬렉션</span>
+        <button
+          type="button"
+          className={`search-scope${setFilter === "all" ? " active" : ""}`}
+          onClick={() => setSetFilter("all")}
+        >
+          전체 {cards.length}
+        </button>
+        {sets.map((set) => (
+          <button
+            key={set.name}
+            type="button"
+            className={`search-scope${setFilter === set.name ? " active" : ""}`}
+            onClick={() => setSetFilter(set.name)}
+          >
+            {set.name} {set.count}
+          </button>
+        ))}
       </div>
 
       {selected.size > 0 && (
@@ -345,6 +413,22 @@ export function TcgCardEditor({
               </option>
             ))}
           </select>
+          <select
+            className="select-input bulk-set"
+            aria-label="세트 일괄 지정"
+            value=""
+            onChange={(event) => bulkSet(event.target.value)}
+          >
+            <option value="">세트 일괄…</option>
+            <option value={DEFAULT_CARD_SET}>기본</option>
+            {sets
+              .filter((set) => set.name !== DEFAULT_CARD_SET)
+              .map((set) => (
+                <option key={set.name} value={set.name}>
+                  {set.name}
+                </option>
+              ))}
+          </select>
           <button type="button" className="ghost-button" onClick={() => void bulkDelete()}>
             삭제/기본값
           </button>
@@ -371,6 +455,19 @@ export function TcgCardEditor({
           <option value="all">전체 종류</option>
           <option value="unit">유닛</option>
           <option value="spell">주문</option>
+        </select>
+        <select
+          className="select-input"
+          aria-label="카드 세트"
+          value={setFilter}
+          onChange={(event) => setSetFilter(event.target.value)}
+        >
+          <option value="all">전체 세트</option>
+          {sets.map((set) => (
+            <option key={set.name} value={set.name}>
+              {set.name} ({set.count})
+            </option>
+          ))}
         </select>
         <select
           className="select-input"
@@ -460,6 +557,22 @@ export function TcgCardEditor({
                       upsert({
                         ...definition,
                         faction: event.target.value.trim().slice(0, 40),
+                      })
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                  />
+                  <input
+                    key={`${definition.id}:set`}
+                    className="text-input card-set-input"
+                    aria-label={`${definition.name} 세트`}
+                    defaultValue={definition.set ?? ""}
+                    placeholder="세트"
+                    onBlur={(event) =>
+                      upsert({
+                        ...definition,
+                        set: event.target.value.trim().slice(0, 40),
                       })
                     }
                     onKeyDown={(event) => {

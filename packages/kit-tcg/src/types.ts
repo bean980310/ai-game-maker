@@ -24,6 +24,8 @@ export interface CardDefinition {
   spell?: SpellEffect;
   rarity?: CardRarity;
   faction?: string;
+  /** Collection/set name used to group cards in the editor. */
+  set?: string;
 }
 
 export interface CardInstance {

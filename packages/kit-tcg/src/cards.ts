@@ -139,7 +139,33 @@ export function readCardDefinition(source: TcgCardSource): CardDefinition {
     ...(spell ? { spell } : {}),
     rarity: readRarity(data["rarity"]),
     faction: typeof data["faction"] === "string" ? data["faction"].slice(0, 40) : "",
+    set: typeof data["set"] === "string" ? data["set"].trim().slice(0, 40) : "",
   };
+}
+
+export const DEFAULT_CARD_SET = "기본";
+
+export interface CardSetSummary {
+  name: string;
+  count: number;
+  rarities: Record<CardRarity, number>;
+}
+
+/** Groups cards into collection sets; empty set names fall back to "기본". */
+export function collectCardSets(definitions: Record<string, CardDefinition>): CardSetSummary[] {
+  const sets = new Map<string, CardSetSummary>();
+  for (const card of Object.values(definitions)) {
+    const name = card.set?.trim() || DEFAULT_CARD_SET;
+    const summary = sets.get(name) ?? {
+      name,
+      count: 0,
+      rarities: { common: 0, uncommon: 0, rare: 0, legendary: 0 },
+    };
+    summary.count += 1;
+    summary.rarities[card.rarity ?? "common"] += 1;
+    sets.set(name, summary);
+  }
+  return [...sets.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
 /** Sample spell included in the TCG starter template. */

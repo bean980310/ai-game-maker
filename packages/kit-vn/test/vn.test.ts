@@ -5,7 +5,9 @@ import {
   createVnRuntime,
   getVnResource,
   lintVnProject,
+  normalizeVnSave,
   selectVnView,
+  snapshotVnSaveFromWorld,
   type VnView,
 } from "../src";
 import { createDemoProject } from "@aigm/project";
@@ -190,6 +192,40 @@ describe("kit-vn runtime", () => {
     const runtime = start(project);
     const view = selectVnView(runtime.kernel.state);
     expect(view.voiceAssetId).toBe("asset-voice-1");
+  });
+
+  it("exposes the line sfx asset id", () => {
+    const project = createDemoProject("2026-01-01T00:00:00.000Z");
+    const flow = project.flows.find((candidate) => candidate.id === "flow-intro");
+    const node = flow?.nodes.find((candidate) => candidate.id === "n-1");
+    if (!node) throw new Error("missing demo node");
+    node.data.sfxAssetId = "asset-sfx-1";
+
+    const runtime = start(project);
+    expect(selectVnView(runtime.kernel.state).sfxAssetId).toBe("asset-sfx-1");
+  });
+
+  it("saves and loads a VN state", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    dispatch(runtime, "vn.advance");
+    dispatch(runtime, "vn.advance");
+    const saved = snapshotVnSaveFromWorld(runtime.kernel.state);
+    expect(saved.state.status).toBe("choice");
+    expect(normalizeVnSave(JSON.parse(JSON.stringify(saved)))).not.toBeNull();
+
+    dispatch(runtime, "vn.choose", { targetId: "n-5" });
+    const loaded = dispatch(runtime, "vn.load", JSON.parse(JSON.stringify(saved)));
+    expect(loaded.status).toBe("choice");
+    expect(loaded.nodeId).toBe("n-3");
+    expect(loaded.choices.map((choice) => choice.label)).toEqual(["뜯어본다", "보낸다"]);
+    expect(loaded.backlog).toHaveLength(saved.state.backlog.length);
+  });
+
+  it("rejects malformed saves", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const loaded = dispatch(runtime, "vn.load", { version: 99 });
+    expect(loaded.status).toBe("ended");
+    expect(loaded.error).toMatch(/invalid VN save/);
   });
 
   it("ends with an error when the flow is missing", () => {

@@ -644,6 +644,24 @@ function NodeInspector({
                 ))}
               </select>
             </Field>
+            <Field label="SFX 에셋">
+              <select
+                className="select-input"
+                value={dataValue("sfxAssetId")}
+                onChange={(event) =>
+                  setData("sfxAssetId", event.target.value || undefined, `node:${node.id}:sfx`)
+                }
+              >
+                <option value="">—</option>
+                {project.assets
+                  .filter((asset) => asset.kind === "sfx")
+                  .map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {asset.id}
+                    </option>
+                  ))}
+              </select>
+            </Field>
             <div className="inspector-divider">VOICE</div>
             <p className="inspector-hint">
               현재 대사 텍스트로 보이스를 생성합니다. 프리뷰/익스포트에서 자동 재생됩니다.

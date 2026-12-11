@@ -30,6 +30,7 @@ export function selectVnView(world: WorldState): VnView {
       : null,
     text: state.line?.text ?? null,
     voiceAssetId: state.line?.voiceAssetId ?? null,
+    sfxAssetId: state.line?.sfxAssetId ?? null,
     prompt: state.prompt,
     choices: state.choices.map((choice) => ({ ...choice })),
     background: readBackground(resolveBackgroundEntity(world, state.backgroundId)),

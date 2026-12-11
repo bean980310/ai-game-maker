@@ -51,9 +51,10 @@ export const AudioSettingsSchema = z.object({
   master: z.number().min(0).max(1).default(0.8),
   bgm: z.number().min(0).max(1).default(0.5),
   voice: z.number().min(0).max(1).default(1),
+  sfx: z.number().min(0).max(1).default(0.8),
 });
 
-export const DEFAULT_AUDIO_SETTINGS = { master: 0.8, bgm: 0.5, voice: 1 };
+export const DEFAULT_AUDIO_SETTINGS = { master: 0.8, bgm: 0.5, voice: 1, sfx: 0.8 };
 
 export const TCG_DECK_DEFAULT = [
   "scout",

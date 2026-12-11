@@ -25,7 +25,11 @@ export async function buildExportHtml(project: Project, root: string): Promise<s
   const assets: Record<string, string> = {};
   if (isTauri() && root) {
     const supported = project.assets.filter(
-      (asset) => asset.kind === "image" || asset.kind === "voice" || asset.kind === "music",
+      (asset) =>
+        asset.kind === "image" ||
+        asset.kind === "voice" ||
+        asset.kind === "music" ||
+        asset.kind === "sfx",
     );
     const entries = await Promise.all(
       supported.map(async (asset) => {

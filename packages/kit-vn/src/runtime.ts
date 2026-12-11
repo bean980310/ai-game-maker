@@ -1,6 +1,7 @@
 import { Kernel, type CommandContext, type Reducer, type WorldState } from "@aigm/engine";
 import type { Flow, Project } from "@aigm/schema";
 import { readLineData } from "./components";
+import { normalizeVnSave } from "./save";
 import { VN_RESOURCE, type VnResource, type VnState } from "./types";
 
 const MAX_TRANSITIONS = 64;
@@ -133,6 +134,7 @@ function enterNode(
         speakerName: speakerEntity?.name ?? data.speaker ?? "나레이션",
         text: data.text,
         voiceAssetId: data.voiceAssetId ?? null,
+        sfxAssetId: data.sfxAssetId ?? null,
       };
       state.prompt = null;
       state.choices = [];
@@ -284,6 +286,17 @@ export function createVnReducers(): Record<string, Reducer> {
     "vn.restart": (_payload, ctx) => {
       const runtime = getVnResource(ctx.world);
       startFlow(ctx, runtime, runtime.state.flowId ?? undefined);
+    },
+
+    "vn.load": (payload, ctx) => {
+      const runtime = getVnResource(ctx.world);
+      const save = normalizeVnSave(payload);
+      if (!save) {
+        fail(ctx, runtime, "invalid VN save data");
+        return;
+      }
+      runtime.state = save.state;
+      ctx.emit("vn.loaded", { nodeId: save.state.nodeId, savedAt: save.savedAt });
     },
   };
 }

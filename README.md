@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 18 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 19 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -267,7 +267,7 @@ AIGM_TTS_URL=http://127.0.0.1:8880/v1 AIGM_TTS_MODEL=tts-1 pnpm dev
   - `voiceAssetId`가 바뀔 때만 재생하며, 이전 오디오는 중지합니다.
   - 브라우저 autoplay 정책으로 첫 라인은 사용자 상호작용 전까지 재생이 막힐 수 있습니다.
 - 익스포트 HTML에는 이미지와 오디오가 **data URL**로 함께 포함됩니다.
-- BGM/SFX 믹싱과 볼륨 UI는 아직 없습니다.
+- BGM 믹싱과 볼륨 UI는 S9에서, SFX 채널은 S19에서 추가되었습니다.
 
 ## TCG AI 상대 (S8)
 
@@ -574,6 +574,19 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 13 · kit-tcg 35 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 25 · rust 45 (+3 integration) · e2e 19
 
+## Production Beta · Sprint 19 (컬렉션 & 세이브)
+
+- **TCG 카드 세트/컬렉션**: 카드에 `set` 메타데이터를 추가하고 편집기에서 세트별
+  컬렉션 칩·필터·일괄 지정을 제공합니다. 세트별 카드 수와 희귀도 분포를 요약합니다.
+- **VN 플레이 세이브/로드**: 현재 노드·선택지·백로그·변수·배경을 `VnSave`로 저장하고
+  `vn.load` 커맨드로 복원합니다. 스튜디오 프리뷰와 익스포트 플레이어 모두
+  `localStorage`에 저장하며, 플레이어는 `S`/`L` 단축키도 지원합니다.
+- **SFX 믹싱**: `settings.audio.sfx` 채널과 `VnAudio.playSfx`를 추가했습니다.
+  라인 노드의 `sfxAssetId`를 프리뷰/플레이어에서 자동 재생하고, 익스포트 HTML에도
+  SFX 에셋을 data URL로 포함합니다. VN 검사는 누락된 SFX 에셋을 경고합니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 36 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 25 · rust 45 (+3 integration) · e2e 21
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -604,7 +617,7 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
 
 ### 한계
 - 주문은 대상 지정 없이 영웅 피해/회복/드로우만 지원합니다.
-- 카드 세트/컬렉션, 사이드보드, 매치 히스토리는 아직 없습니다.
+- 사이드보드와 매치 히스토리는 아직 없습니다.
 
 ## 비주얼 노벨 완성 (Production Beta)
 
@@ -625,7 +638,8 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
   동작합니다. Playwright의 production CSP 테스트로 검증합니다.
 
 ### 한계
-- 타자기 효과/텍스트 속도 조절, 플레이 중 세이브/로드, 보이스 자동 진행은 아직 없습니다.
+- 타자기 효과/텍스트 속도 조절, 보이스 자동 진행은 아직 없습니다.
+- 세이브는 단일 슬롯(`localStorage`)이며, 세이브 목록/이름 지정은 없습니다.
 
 ## AI 서비스 사용자 지정 (S10)
 
@@ -978,6 +992,13 @@ Production Beta Sprint 18:
 - [x] 확장 매니페스트 전체 스냅샷 저장/복원/삭제
 - [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 13 · kit-tcg 35 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 25 · rust 45 (+3 integration) · e2e 19
 
+Production Beta Sprint 19:
+
+- [x] TCG 카드 세트/컬렉션 (세트 필터·컬렉션 요약·일괄 지정)
+- [x] VN 플레이 세이브/로드 (`VnSave`, `vn.load`, 스튜디오/플레이어)
+- [x] SFX 채널 믹싱 + 라인별 SFX 재생 + 익스포트 임베드
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 36 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 25 · rust 45 (+3 integration) · e2e 21
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -989,4 +1010,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 19 — TCG 카드 세트/컬렉션, VN 플레이 세이브/로드, 오디오 SFX 믹싱.
+- 다음: Sprint 20 — TCG 매치 히스토리, VN 보이스 자동 진행, SFX 생성/라이브러리.

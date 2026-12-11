@@ -1,5 +1,11 @@
 import type { GameCommand } from "@aigm/engine";
-import { createVnRuntime, selectVnView } from "@aigm/kit-vn";
+import {
+  createVnRuntime,
+  normalizeVnSave,
+  selectVnView,
+  snapshotVnSaveFromWorld,
+  vnSaveKey,
+} from "@aigm/kit-vn";
 import { VnAudio, VnStage } from "@aigm/runtime-web";
 import { ProjectSchema } from "@aigm/schema";
 import "./styles.css";
@@ -42,12 +48,14 @@ async function main(): Promise<void> {
   const imageAssets: Record<string, string> = {};
   const voiceAssets: Record<string, string> = {};
   const musicAssets: Record<string, string> = {};
+  const sfxAssets: Record<string, string> = {};
   for (const asset of project.assets) {
     const url = bundle.assets[asset.id];
     if (!url) continue;
     if (asset.kind === "image") imageAssets[asset.id] = url;
     else if (asset.kind === "voice") voiceAssets[asset.id] = url;
     else if (asset.kind === "music") musicAssets[asset.id] = url;
+    else if (asset.kind === "sfx") sfxAssets[asset.id] = url;
   }
 
   const audio = new VnAudio(project.settings.audio);
@@ -96,6 +104,11 @@ async function main(): Promise<void> {
       view.background?.musicAssetId ?? null,
       view.background?.musicAssetId ? musicAssets[view.background.musicAssetId] : undefined,
     );
+    audio.playSfx(
+      view.sfxAssetId,
+      view.sfxAssetId ? sfxAssets[view.sfxAssetId] : undefined,
+      `${view.nodeId ?? ""}:${view.history.length}`,
+    );
   };
 
   const dispatch = (command: GameCommand) => {
@@ -114,6 +127,40 @@ async function main(): Promise<void> {
     if (!backlogPanel) return;
     backlogPanel.hidden = !backlogPanel.hidden;
   });
+
+  const saveButton = document.getElementById("save-toggle");
+  const loadButton = document.getElementById("load-toggle");
+  const saveKey = vnSaveKey(project.meta.id);
+
+  const saveGame = () => {
+    try {
+      const save = snapshotVnSaveFromWorld(kernel.state);
+      localStorage.setItem(saveKey, JSON.stringify(save));
+      if (saveButton) {
+        saveButton.textContent = "저장됨";
+        window.setTimeout(() => {
+          saveButton.textContent = "저장";
+        }, 1200);
+      }
+    } catch {
+      if (saveButton) saveButton.textContent = "저장 실패";
+    }
+  };
+
+  const loadGame = () => {
+    try {
+      const raw = localStorage.getItem(saveKey);
+      if (!raw) return;
+      const save = normalizeVnSave(JSON.parse(raw));
+      if (!save) return;
+      dispatch({ type: "vn.load", payload: save });
+    } catch {
+      // Ignore malformed saves; the current game continues.
+    }
+  };
+
+  saveButton?.addEventListener("click", saveGame);
+  loadButton?.addEventListener("click", loadGame);
 
   stage = await VnStage.create(host, {
     onAdvance: () => dispatch({ type: "vn.advance" }),
@@ -134,6 +181,14 @@ async function main(): Promise<void> {
     }
     if (event.key.toLowerCase() === "b") {
       backlogButton?.click();
+      return;
+    }
+    if (event.key.toLowerCase() === "s") {
+      saveGame();
+      return;
+    }
+    if (event.key.toLowerCase() === "l") {
+      loadGame();
       return;
     }
     const view = selectVnView(kernel.state);
