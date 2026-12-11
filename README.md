@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 19 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 20 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -587,6 +587,20 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 36 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 25 · rust 45 (+3 integration) · e2e 21
 
+## Production Beta · Sprint 20 (기록 & 자동화)
+
+- **TCG 매치 히스토리**: 매치가 끝나면 승패·턴·양쪽 HP·모드·덱을 `tcg.match`
+  엔티티로 자동 기록합니다. TCG 데모의 `매치 기록`에서 최근 경기 목록을 보고
+  개별/전체 삭제할 수 있습니다.
+- **VN 보이스 자동 진행**: 자동 모드에서 보이스가 있으면 재생이 끝난 뒤 다음
+  라인으로 넘어갑니다. 보이스가 없거나 재생이 막히면 기존 1.8초 타이머로
+  폴백합니다(안전 상한 10초). 스튜디오 프리뷰와 익스포트 플레이어 모두 적용됩니다.
+- **SFX 생성/라이브러리**: Python mock `sfx` provider와 `/api/v1/generate/sfx`를
+  추가했습니다. 라인 인스펙터에서 프리셋(`클릭/후우/차임/폭발/발소리`) 또는
+  사용자 설명으로 SFX를 생성해 `sfxAssetId`에 연결합니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 37 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 26 · rust 46 (+3 integration) · e2e 22
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -617,7 +631,7 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
 
 ### 한계
 - 주문은 대상 지정 없이 영웅 피해/회복/드로우만 지원합니다.
-- 사이드보드와 매치 히스토리는 아직 없습니다.
+- 사이드보드와 매치 리플레이 저장은 아직 없습니다.
 
 ## 비주얼 노벨 완성 (Production Beta)
 
@@ -638,7 +652,7 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
   동작합니다. Playwright의 production CSP 테스트로 검증합니다.
 
 ### 한계
-- 타자기 효과/텍스트 속도 조절, 보이스 자동 진행은 아직 없습니다.
+- 타자기 효과/텍스트 속도 조절은 아직 없습니다.
 - 세이브는 단일 슬롯(`localStorage`)이며, 세이브 목록/이름 지정은 없습니다.
 
 ## AI 서비스 사용자 지정 (S10)
@@ -999,6 +1013,13 @@ Production Beta Sprint 19:
 - [x] SFX 채널 믹싱 + 라인별 SFX 재생 + 익스포트 임베드
 - [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 36 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 25 · rust 45 (+3 integration) · e2e 21
 
+Production Beta Sprint 20:
+
+- [x] TCG 매치 히스토리 (`tcg.match` 자동 기록 + 목록/삭제)
+- [x] VN 보이스 자동 진행 (보이스 종료 시 다음 라인, 폴백 타이머)
+- [x] SFX 생성 provider/엔드포인트 + 라인 인스펙터 프리셋 라이브러리
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 37 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 26 · rust 46 (+3 integration) · e2e 22
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -1010,4 +1031,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 20 — TCG 매치 히스토리, VN 보이스 자동 진행, SFX 생성/라이브러리.
+- 다음: Sprint 21 — TCG 매치 리플레이, VN 타자기/텍스트 속도, SFX 볼륨 ducking.

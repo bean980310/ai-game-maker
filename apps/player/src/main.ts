@@ -87,9 +87,13 @@ async function main(): Promise<void> {
     if (!auto) return;
     const view = selectVnView(kernel.state);
     if (view.status !== "line") return;
-    autoTimer = window.setTimeout(() => {
-      dispatch({ type: "vn.advance" });
-    }, 1800);
+    const hasVoice = Boolean(view.voiceAssetId && voiceAssets[view.voiceAssetId]);
+    autoTimer = window.setTimeout(
+      () => {
+        dispatch({ type: "vn.advance" });
+      },
+      hasVoice ? 10_000 : 1800,
+    );
   };
 
   const render = () => {
@@ -117,6 +121,10 @@ async function main(): Promise<void> {
     render();
     syncAuto();
   };
+
+  audio.setVoiceEndedHandler(() => {
+    if (auto) dispatch({ type: "vn.advance" });
+  });
 
   autoButton?.addEventListener("click", () => {
     auto = !auto;

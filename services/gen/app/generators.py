@@ -20,6 +20,7 @@ MOCK_PROVIDER = "mock"
 MOCK_IMAGE_MODEL = "placeholder-image-v1"
 MOCK_VOICE_MODEL = "placeholder-voice-v1"
 MOCK_MUSIC_MODEL = "placeholder-music-v1"
+MOCK_SFX_MODEL = "placeholder-sfx-v1"
 
 IMAGE_MIME = "image/png"
 AUDIO_MIME = "audio/wav"
@@ -143,6 +144,38 @@ def generate_voice(
         sample = math.sin(2.0 * math.pi * pitch * t)
         sample += 0.35 * math.sin(2.0 * math.pi * pitch * 2.0 * t)
         frames += struct.pack("<h", int(9_000 * envelope * sample / 1.35))
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(sample_rate)
+        handle.writeframes(bytes(frames))
+    return buffer.getvalue(), resolved_seed
+
+
+def generate_sfx(
+    prompt: str,
+    seconds: float = 0.6,
+    seed: int | None = None,
+) -> tuple[bytes, int]:
+    """Short deterministic noise/tone burst. Placeholder for real SFX."""
+    resolved_seed = seed if seed is not None else prompt_seed(prompt)
+    rng = random.Random(resolved_seed)
+    duration = min(max(seconds, 0.1), 2.0)
+    sample_rate = 22_050
+    total_samples = int(sample_rate * duration)
+    base = 220.0 + (resolved_seed % 660)
+
+    frames = bytearray()
+    for index in range(total_samples):
+        t = index / sample_rate
+        progress = t / duration
+        envelope = (1.0 - progress) ** 2
+        noise = rng.uniform(-1.0, 1.0)
+        tone = math.sin(2.0 * math.pi * base * t) * (1.0 - progress)
+        sample = 0.6 * noise + 0.4 * tone
+        frames += struct.pack("<h", int(10_000 * envelope * sample))
 
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as handle:

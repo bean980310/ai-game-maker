@@ -20,6 +20,8 @@ import {
   assessCards,
   collectCardDefinitions,
   collectCardSets,
+  createTcgMatchSummary,
+  readTcgMatch,
   createTcgRuntime,
   getTcgResource,
   readCardDefinition,
@@ -648,5 +650,73 @@ describe("keywords and spells", () => {
       target: { instanceId: "w1" },
     });
     expect(opponent.board[0]?.damage).toBe(3);
+  });
+});
+
+describe("match history", () => {
+  it("summarizes a finished match and normalizes stored records", () => {
+    const summary = createTcgMatchSummary(
+      {
+        status: "ended",
+        turn: 9,
+        activePlayer: "p1",
+        winner: "p1",
+        players: [
+          {
+            id: "p1",
+            name: "플레이어",
+            hp: 7,
+            mana: 0,
+            maxMana: 0,
+            deckCount: 0,
+            handCount: 0,
+            board: [],
+          },
+          {
+            id: "p2",
+            name: "AI",
+            hp: 0,
+            mana: 0,
+            maxMana: 0,
+            deckCount: 0,
+            handCount: 0,
+            board: [],
+          },
+        ],
+        activeHand: [],
+        log: [],
+      },
+      ["scout", "guard"],
+      123,
+    );
+    expect(summary).toMatchObject({
+      winner: "p1",
+      turns: 9,
+      playerHp: 7,
+      opponentHp: 0,
+      at: 123,
+      deck: ["scout", "guard"],
+      mode: "vs-ai",
+    });
+
+    const stored = readTcgMatch({
+      id: "match-1",
+      name: "승리",
+      components: {
+        "tcg.match": {
+          winner: "p1",
+          turns: 99,
+          playerHp: -5,
+          opponentHp: 3,
+          at: 5,
+          deck: ["scout", 1],
+          mode: "vs-ai",
+        },
+      },
+    });
+    expect(stored?.turns).toBe(99);
+    expect(stored?.playerHp).toBe(0);
+    expect(stored?.deck).toEqual(["scout"]);
+    expect(readTcgMatch({ id: "plain", name: "plain" })).toBeNull();
   });
 });

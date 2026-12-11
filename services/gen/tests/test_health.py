@@ -26,4 +26,4 @@ def test_capability_slots() -> None:
     assert response.status_code == 200
     body = response.json()
     kinds = {item["kind"] for item in body["capabilities"]}
-    assert kinds == {"llm", "image", "tts", "audio", "script"}
+    assert kinds == {"llm", "image", "tts", "audio", "sfx", "script"}

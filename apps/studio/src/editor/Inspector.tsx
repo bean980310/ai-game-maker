@@ -479,6 +479,8 @@ interface NodeInspectorProps {
   onDelete: () => void;
 }
 
+const SFX_PRESETS = ["클릭", "후우", "차임", "폭발", "발소리"];
+
 function NodeInspector({
   project,
   projectRoot,
@@ -489,6 +491,8 @@ function NodeInspector({
   onDelete,
 }: NodeInspectorProps) {
   const voiceJob = useGenerationJob();
+  const sfxJob = useGenerationJob();
+  const [sfxPrompt, setSfxPrompt] = useState("");
   const update = (mutate: (node: FlowNode) => void, key?: string) =>
     onUpdate((draft) => {
       const flow = draft.flows.find((candidate) => candidate.id === flowId);
@@ -551,6 +555,38 @@ function NodeInspector({
         hash: generated.hash,
         bytes: generated.bytes,
         tags: ["generated", "voice"],
+        provenance: {
+          provider: generated.provider,
+          model: generated.model,
+          prompt: generated.prompt,
+          seed: generated.seed ?? undefined,
+          license: "placeholder",
+        },
+      });
+    });
+  };
+
+  const generateLineSfx = async (prompt: string) => {
+    const final = await sfxJob.run("sfx", {
+      root: projectRoot,
+      assetId: nextAssetId(),
+      prompt,
+      seconds: 0.6,
+    });
+    if (final?.status !== "succeeded" || !isAssetResult(final.result)) return;
+    const generated = final.result;
+    onUpdate((draft) => {
+      const flow = draft.flows.find((candidate) => candidate.id === flowId);
+      const target = flow?.nodes.find((candidate) => candidate.id === node.id);
+      if (target) target.data.sfxAssetId = generated.assetId;
+      draft.assets = draft.assets.filter((asset) => asset.id !== generated.assetId);
+      draft.assets.push({
+        id: generated.assetId,
+        kind: "sfx",
+        logicalPath: generated.logicalPath,
+        hash: generated.hash,
+        bytes: generated.bytes,
+        tags: ["generated", "sfx"],
         provenance: {
           provider: generated.provider,
           model: generated.model,
@@ -662,6 +698,43 @@ function NodeInspector({
                   ))}
               </select>
             </Field>
+            <div className="inspector-divider">SFX</div>
+            <p className="inspector-hint">
+              짧은 효과음을 생성해 이 줄에 연결합니다. 생성된 에셋은 프로젝트에 저장됩니다.
+            </p>
+            <div className="campaign-add">
+              <input
+                className="text-input"
+                placeholder="효과음 설명"
+                value={sfxPrompt}
+                onChange={(event) => setSfxPrompt(event.target.value)}
+              />
+              <button
+                type="button"
+                className="toolbar-button"
+                disabled={!isTauri() || sfxJob.busy || !sfxPrompt.trim()}
+                onClick={() => void generateLineSfx(sfxPrompt.trim())}
+              >
+                {sfxJob.busy ? "SFX 생성 중…" : "SFX 생성"}
+              </button>
+            </div>
+            <div className="campaign-add">
+              {SFX_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="ghost-button"
+                  disabled={!isTauri() || sfxJob.busy}
+                  onClick={() => void generateLineSfx(preset)}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            {sfxJob.error && <p className="generation-error">{sfxJob.error}</p>}
+            {typeof node.data["sfxAssetId"] === "string" && (
+              <p className="inspector-meta">sfx asset: {node.data["sfxAssetId"]}</p>
+            )}
             <div className="inspector-divider">VOICE</div>
             <p className="inspector-hint">
               현재 대사 텍스트로 보이스를 생성합니다. 프리뷰/익스포트에서 자동 재생됩니다.

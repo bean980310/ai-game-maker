@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ScriptPatch, ScriptResponse } from "@aigm/schema";
 
-export type JobKind = "image" | "voice" | "music" | "script";
+export type JobKind = "image" | "voice" | "music" | "sfx" | "script";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
 export interface GeneratedAssetResult {

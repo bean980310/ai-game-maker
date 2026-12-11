@@ -4,7 +4,7 @@ import io
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.generators import generate_image, generate_music, generate_voice
+from app.generators import generate_image, generate_music, generate_sfx, generate_voice
 from app.main import app
 
 client = TestClient(app)
@@ -39,6 +39,14 @@ def test_music_is_deterministic_wav() -> None:
     assert first[:4] == b"RIFF"
 
 
+def test_sfx_is_deterministic_wav() -> None:
+    first, seed = generate_sfx("click", seconds=0.3, seed=7)
+    second, seed_again = generate_sfx("click", seconds=0.3, seed=7)
+    assert first == second
+    assert seed == seed_again
+    assert first[:4] == b"RIFF"
+
+
 def test_image_endpoint_returns_base64_png() -> None:
     response = client.post(
         "/api/v1/generate/image",
@@ -62,6 +70,11 @@ def test_voice_and_music_endpoints() -> None:
     music = client.post("/api/v1/generate/music", json={"prompt": "intro", "seconds": 1})
     assert music.status_code == 200
     assert base64.b64decode(music.json()["data"])[:4] == b"RIFF"
+
+    sfx = client.post("/api/v1/generate/sfx", json={"prompt": "click", "seconds": 0.3})
+    assert sfx.status_code == 200
+    assert sfx.json()["kind"] == "sfx"
+    assert base64.b64decode(sfx.json()["data"])[:4] == b"RIFF"
 
 
 def test_generation_validation() -> None:

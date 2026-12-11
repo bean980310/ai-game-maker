@@ -269,7 +269,7 @@ fn map_job(row: &rusqlite::Row<'_>) -> rusqlite::Result<JobRecord> {
 
 fn validate_kind(kind: &str) -> Result<(), String> {
     match kind {
-        "image" | "voice" | "music" | "script" => Ok(()),
+        "image" | "voice" | "music" | "sfx" | "script" => Ok(()),
         other => Err(format!("unsupported job kind: {other}")),
     }
 }
@@ -342,6 +342,19 @@ fn build_request(kind: &str, payload: &Value) -> Result<AssetRequest, String> {
             Ok(AssetRequest {
                 kind: "music",
                 endpoint: "/api/v1/generate/music",
+                body: json!({ "prompt": prompt, "seconds": seconds, "seed": seed }),
+                ext: "wav",
+            })
+        }
+        "sfx" => {
+            let prompt = required_string(payload, "prompt")?;
+            let seconds = optional_f64(payload, "seconds")
+                .unwrap_or(0.6)
+                .clamp(0.1, 2.0);
+            let seed = payload.get("seed").and_then(Value::as_i64);
+            Ok(AssetRequest {
+                kind: "sfx",
+                endpoint: "/api/v1/generate/sfx",
                 body: json!({ "prompt": prompt, "seconds": seconds, "seed": seed }),
                 ext: "wav",
             })
@@ -790,6 +803,17 @@ mod tests {
         .expect("url");
         assert!(url.starts_with("data:audio/wav;base64,"));
         fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn builds_sfx_requests_with_clamped_duration() {
+        let request = build_request("sfx", &json!({ "prompt": "click", "seconds": 9 }))
+            .expect("sfx request");
+        assert_eq!(request.kind, "sfx");
+        assert_eq!(request.endpoint, "/api/v1/generate/sfx");
+        assert_eq!(request.ext, "wav");
+        assert_eq!(request.body["seconds"], 2.0);
+        assert!(validate_kind("sfx").is_ok());
     }
 
     #[test]

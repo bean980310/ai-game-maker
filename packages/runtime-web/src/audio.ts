@@ -24,9 +24,15 @@ export class VnAudio {
   private bgmId: string | null = null;
   private voiceId: string | null = null;
   private sfxKey: string | null = null;
+  private voiceEndedHandler: (() => void) | null = null;
 
   constructor(volumes?: Partial<AudioVolumes>) {
     this.setVolumes(volumes);
+  }
+
+  /** Called when the current voice clip finishes (used by auto-advance). */
+  setVoiceEndedHandler(handler?: () => void): void {
+    this.voiceEndedHandler = handler ?? null;
   }
 
   setVolumes(volumes?: Partial<AudioVolumes>): void {
@@ -66,6 +72,13 @@ export class VnAudio {
 
     const audio = new Audio(url);
     audio.volume = this.volumes.master * this.volumes.voice;
+    audio.addEventListener(
+      "ended",
+      () => {
+        if (this.voice === audio) this.voiceEndedHandler?.();
+      },
+      { once: true },
+    );
     this.voice = audio;
     void audio.play().catch(() => {
       // Autoplay policies can block the first line.

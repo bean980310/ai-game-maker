@@ -3889,7 +3889,8 @@ body {
   color: var(--text-faint);
 }
 
-.enemy-editor {
+.enemy-editor,
+.match-history {
   margin-top: 14px;
   padding: 14px 16px;
   border: 1px solid var(--line-soft);

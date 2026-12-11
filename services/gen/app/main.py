@@ -32,9 +32,11 @@ from .generators import (
     MOCK_IMAGE_MODEL,
     MOCK_MUSIC_MODEL,
     MOCK_PROVIDER,
+    MOCK_SFX_MODEL,
     MOCK_VOICE_MODEL,
     generate_image,
     generate_music,
+    generate_sfx,
     generate_voice,
     prompt_seed,
 )
@@ -102,7 +104,7 @@ class HealthResponse(BaseModel):
 
 class Capability(BaseModel):
     id: str
-    kind: Literal["llm", "image", "tts", "audio", "script"]
+    kind: Literal["llm", "image", "tts", "audio", "sfx", "script"]
     available: bool
     detail: str
 
@@ -132,8 +134,14 @@ class MusicRequest(BaseModel):
     seed: int | None = None
 
 
+class SfxRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=2000)
+    seconds: float = Field(default=0.6, ge=0.1, le=2.0)
+    seed: int | None = None
+
+
 class GeneratedAssetResponse(BaseModel):
-    kind: Literal["image", "voice", "music"]
+    kind: Literal["image", "voice", "music", "sfx"]
     mime: str
     data: str
     provider: str
@@ -144,7 +152,7 @@ class GeneratedAssetResponse(BaseModel):
 
 
 def _encode(
-    kind: Literal["image", "voice", "music"],
+    kind: Literal["image", "voice", "music", "sfx"],
     mime: str,
     payload: bytes,
     model: str,
@@ -233,6 +241,12 @@ def capabilities() -> CapabilitiesResponse:
                 detail="deterministic placeholder music loop (S4)",
             ),
             Capability(
+                id="sfx.mock",
+                kind="sfx",
+                available=True,
+                detail="deterministic placeholder SFX burst (S20)",
+            ),
+            Capability(
                 id="script.mock",
                 kind="script",
                 available=True,
@@ -304,6 +318,12 @@ async def generate_voice_endpoint(payload: VoiceRequest) -> GeneratedAssetRespon
 def generate_music_endpoint(payload: MusicRequest) -> GeneratedAssetResponse:
     data, seed = generate_music(payload.prompt, seconds=payload.seconds, seed=payload.seed)
     return _encode("music", AUDIO_MIME, data, MOCK_MUSIC_MODEL, payload.prompt, seed)
+
+
+@app.post("/api/v1/generate/sfx", response_model=GeneratedAssetResponse)
+def generate_sfx_endpoint(payload: SfxRequest) -> GeneratedAssetResponse:
+    data, seed = generate_sfx(payload.prompt, seconds=payload.seconds, seed=payload.seed)
+    return _encode("sfx", AUDIO_MIME, data, MOCK_SFX_MODEL, payload.prompt, seed)
 
 
 @app.post(

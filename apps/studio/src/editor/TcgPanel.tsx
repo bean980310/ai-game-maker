@@ -1,14 +1,17 @@
 import {
   TCG_DECK_COMPONENT,
+  TCG_MATCH_COMPONENT,
   analyzeDeck,
   collectCardDefinitions,
   compareDecks,
+  createTcgMatchSummary,
   decodeDeckCode,
   encodeDeckCode,
+  readDeckPreset,
+  readTcgMatch,
   validateDeck,
   createTcgRuntime,
   getTcgResource,
-  readDeckPreset,
   selectTcgView,
   uniqueDeckPresetName,
   simulateTcgGames,
@@ -60,6 +63,9 @@ export function TcgPanel({
   const [showDeck, setShowDeck] = useState(false);
   const [showCards, setShowCards] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
+  const [showMatches, setShowMatches] = useState(false);
+  const [matchMessage, setMatchMessage] = useState<string | null>(null);
+  const recordedMatchRef = useRef(false);
   const [simGames, setSimGames] = useState(200);
   const [simBusy, setSimBusy] = useState(false);
   const [simReport, setSimReport] = useState<TcgSimulationResult | null>(null);
@@ -117,6 +123,19 @@ export function TcgPanel({
         preset: TcgDeckPreset;
       } => entry.preset !== null,
     );
+
+  const matches = project.entities
+    .filter((entity) => entity.kind === "tcg.match")
+    .map((entity) => ({ entity, summary: readTcgMatch(entity) }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        entity: (typeof project.entities)[number];
+        summary: NonNullable<ReturnType<typeof readTcgMatch>>;
+      } => entry.summary !== null,
+    )
+    .sort((left, right) => right.summary.at - left.summary.at);
 
   const savePreset = () => {
     const name = presetName.trim() || `덱 ${new Date().toLocaleString("ko-KR")}`;
@@ -284,6 +303,22 @@ export function TcgPanel({
     }, `tcg:${entity.id}:delete`);
   };
 
+  const deleteMatch = async (entity: (typeof project.entities)[number]) => {
+    if (!(await confirmAction(`"${entity.name}" 매치 기록을 삭제할까요?`))) return;
+    onUpdate((draft) => {
+      draft.entities = draft.entities.filter((candidate) => candidate.id !== entity.id);
+    }, `tcg:${entity.id}:delete`);
+  };
+
+  const clearMatches = async () => {
+    if (matches.length === 0) return;
+    if (!(await confirmAction(`매치 기록 ${matches.length}개를 모두 삭제할까요?`))) return;
+    onUpdate((draft) => {
+      draft.entities = draft.entities.filter((entity) => entity.kind !== "tcg.match");
+    }, "tcg:match:clear");
+    setMatchMessage("매치 기록을 모두 삭제했습니다.");
+  };
+
   const pendingConflictIndexes = pendingPresets
     ? pendingPresets
         .map((preset, index) => ({ preset, index }))
@@ -420,6 +455,7 @@ export function TcgPanel({
         definitions: definitionsRef.current,
       });
       kernelRef.current = kernel;
+      recordedMatchRef.current = false;
       kernel.enqueue({ type: "tcg.start" });
       kernel.step();
       setAttacker(null);
@@ -431,6 +467,32 @@ export function TcgPanel({
   useEffect(() => {
     startGame(true);
   }, [startGame]);
+
+  useEffect(() => {
+    if (!view || view.status !== "ended" || recordedMatchRef.current) return;
+    recordedMatchRef.current = true;
+    const summary = createTcgMatchSummary(
+      view,
+      deckRef.current,
+      Date.now(),
+      autoOpponent ? "vs-ai" : "hotseat",
+    );
+    const resultLabel = summary.winner === "p1" ? "승리" : summary.winner ? "패배" : "무승부";
+    onUpdate((draft) => {
+      let index = 1;
+      while (draft.entities.some((entity) => entity.id === `match-${index}`)) {
+        index += 1;
+      }
+      draft.entities.push({
+        id: `match-${index}`,
+        kind: "tcg.match",
+        name: `${resultLabel} · ${summary.turns}턴`,
+        tags: [],
+        components: { [TCG_MATCH_COMPONENT]: summary },
+      });
+    }, "tcg:match:record");
+    setMatchMessage(`매치 기록 저장됨 · ${resultLabel} · ${summary.turns}턴`);
+  }, [view, onUpdate, autoOpponent]);
 
   const dispatch = (type: string, payload?: unknown) => {
     const kernel = kernelRef.current;
@@ -549,6 +611,13 @@ export function TcgPanel({
           </button>
           <button
             type="button"
+            className="toolbar-button"
+            onClick={() => setShowMatches((open) => !open)}
+          >
+            매치 기록 ({matches.length})
+          </button>
+          <button
+            type="button"
             className="toolbar-button primary"
             disabled={!deckValidation.ok}
             onClick={() => startGame(autoOpponent)}
@@ -560,6 +629,59 @@ export function TcgPanel({
 
       {view.status === "ended" && (
         <p className="tcg-winner">게임 종료 — 승자: {view.winner ?? "?"}</p>
+      )}
+
+      {showMatches && (
+        <section className="match-history">
+          <div className="deck-editor-head">
+            <h4>
+              매치 기록 <span className="count">{matches.length}</span>
+            </h4>
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={matches.length === 0}
+              onClick={() => void clearMatches()}
+            >
+              기록 지우기
+            </button>
+          </div>
+          {matchMessage && <p className="card-note">{matchMessage}</p>}
+          {matches.length === 0 ? (
+            <p className="card-note">아직 완료된 매치가 없습니다.</p>
+          ) : (
+            <ul className="manifest-list">
+              {matches.map(({ entity, summary }) => {
+                const resultLabel =
+                  summary.winner === "p1" ? "승리" : summary.winner ? "패배" : "무승부";
+                return (
+                  <li key={entity.id}>
+                    <strong>{resultLabel}</strong>
+                    <span>
+                      {summary.turns}턴 · HP {summary.playerHp}:{summary.opponentHp} ·{" "}
+                      {summary.mode === "vs-ai" ? "AI" : "핫시트"} ·{" "}
+                      {new Date(summary.at).toLocaleString("ko-KR", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                    <div className="manifest-actions">
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => void deleteMatch(entity)}
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       )}
 
       <div className="tcg-board">

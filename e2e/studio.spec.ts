@@ -113,6 +113,15 @@ test.describe("TCG card editor", () => {
   });
 });
 
+test.describe("TCG match history", () => {
+  test("shows an empty match history", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("button", { name: /매치 기록/ }).click();
+    await expect(page.locator(".match-history")).toContainText("아직 완료된 매치가 없습니다");
+  });
+});
+
 test.describe("TCG card sets", () => {
   test("assigns a card to a collection set and filters by it", async ({ page }) => {
     await page.goto("/");

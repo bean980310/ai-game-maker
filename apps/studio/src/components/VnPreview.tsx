@@ -49,6 +49,7 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const [stageError, setStageError] = useState<string | null>(null);
   const [auto, setAuto] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const autoRef = useRef(auto);
 
   useEffect(() => {
     projectRef.current = project;
@@ -102,6 +103,17 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   useEffect(() => {
     dispatchRef.current = dispatch;
   }, [dispatch]);
+
+  useEffect(() => {
+    autoRef.current = auto;
+  }, [auto]);
+
+  useEffect(() => {
+    audio.setVoiceEndedHandler(() => {
+      if (autoRef.current) dispatchRef.current({ type: "vn.advance" });
+    });
+    return () => audio.setVoiceEndedHandler(undefined);
+  }, [audio]);
 
   const applyImages = useCallback(async (images: Record<string, string>) => {
     pendingImagesRef.current = images;
@@ -199,9 +211,13 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
 
   useEffect(() => {
     if (!auto || view?.status !== "line") return;
-    const timer = setTimeout(() => {
-      dispatch({ type: "vn.advance" });
-    }, 1800);
+    const hasVoice = Boolean(view.voiceAssetId && audioMapRef.current[view.voiceAssetId]);
+    const timer = setTimeout(
+      () => {
+        dispatch({ type: "vn.advance" });
+      },
+      hasVoice ? 10_000 : 1800,
+    );
     return () => clearTimeout(timer);
   }, [auto, view, dispatch]);
 
