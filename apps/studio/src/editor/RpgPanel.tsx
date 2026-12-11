@@ -1,11 +1,14 @@
 import {
+  DEFAULT_DIFFICULTY_TARGETS,
   RPG_ENEMY_COMPONENT,
   RPG_SESSION_COMPONENT,
+  RPG_TIER_ORDER,
   createRpgRuntime,
   createRpgState,
   difficultyFit,
   enemyPower,
   enemyTierRank,
+  normalizeDifficultyTargets,
   readRpgEnemyDefinition,
   readRpgSession,
   selectRpgView,
@@ -24,7 +27,7 @@ import {
   type RpgView,
 } from "@aigm/kit-rpg";
 import type { Project } from "@aigm/schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { confirmAction } from "../lib/dialogs";
 
 function Bar({ value, max, tone }: { value: number; max: number; tone: "hp" | "mp" }) {
@@ -56,6 +59,12 @@ export function RpgPanel({
   const [suggestBusy, setSuggestBusy] = useState(false);
   const [suggestions, setSuggestions] = useState<Record<string, DifficultySuggestion>>({});
   const [simReport, setSimReport] = useState<RpgSimulationResult | null>(null);
+  const [showTargets, setShowTargets] = useState(false);
+
+  const targets = useMemo(
+    () => normalizeDifficultyTargets(project.settings.kits.rpg.difficultyTargets),
+    [project.settings.kits.rpg.difficultyTargets],
+  );
 
   const publish = useCallback(() => {
     const kernel = kernelRef.current;
@@ -130,7 +139,7 @@ export function RpgPanel({
     entity: (typeof project.entities)[number],
     enemy: RpgEnemyDefinition,
   ) => {
-    const suggestion = suggestDifficulty(enemy, { games: 40, seed: 20260101 });
+    const suggestion = suggestDifficulty(enemy, { games: 40, seed: 20260101, targets });
     setSuggestions((current) => ({ ...current, [entity.id]: suggestion }));
     setEnemyMessage(
       `${enemy.name}: ${suggestion.tier} 추천 · 승률 ${suggestion.winRate}% · 평균 ${suggestion.averageTurns}턴`,
@@ -144,7 +153,7 @@ export function RpgPanel({
       try {
         const updates = enemies.map(({ entity, enemy }) => ({
           entityId: entity.id,
-          suggestion: suggestDifficulty(enemy, { games: 20, seed: 20260101 }),
+          suggestion: suggestDifficulty(enemy, { games: 20, seed: 20260101, targets }),
         }));
         setSuggestions((current) => {
           const next = { ...current };
@@ -175,6 +184,25 @@ export function RpgPanel({
         setBatchBusy(false);
       }
     }, 20);
+  };
+
+  const updateTarget = (tier: RpgDifficulty, patch: Partial<{ min: number; max: number }>) => {
+    onUpdate((draft) => {
+      const current = normalizeDifficultyTargets(draft.settings.kits.rpg.difficultyTargets);
+      const merged = { ...current[tier], ...patch };
+      const min = Math.max(0, Math.min(100, Math.round(merged.min)));
+      const max = Math.max(0, Math.min(100, Math.round(merged.max)));
+      current[tier] = { min: Math.min(min, max), max: Math.max(min, max) };
+      draft.settings.kits.rpg.difficultyTargets = current;
+    }, `rpg:targets:${tier}`);
+  };
+
+  const resetTargets = () => {
+    onUpdate((draft) => {
+      draft.settings.kits.rpg.difficultyTargets = normalizeDifficultyTargets(
+        DEFAULT_DIFFICULTY_TARGETS,
+      );
+    }, "rpg:targets:reset");
   };
 
   const addEnemy = () => {
@@ -392,11 +420,59 @@ export function RpgPanel({
               >
                 {batchBusy ? "계산 중…" : "전체 시뮬레이션"}
               </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => setShowTargets((open) => !open)}
+              >
+                목표 구간
+              </button>
               <button type="button" className="toolbar-button" onClick={addEnemy}>
                 새 적
               </button>
             </div>
           </div>
+          {showTargets && (
+            <div className="difficulty-targets">
+              <div className="difficulty-targets-head">
+                <span className="card-note">난이도별 목표 승률 구간</span>
+                <button type="button" className="ghost-button" onClick={resetTargets}>
+                  기본값
+                </button>
+              </div>
+              <div className="difficulty-targets-grid">
+                {RPG_TIER_ORDER.map((tier) => (
+                  <label key={tier} className={`difficulty-target tier-${tier}`}>
+                    <span>{tier}</span>
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      max={100}
+                      aria-label={`${tier} 최소 승률`}
+                      value={targets[tier].min}
+                      onChange={(event) =>
+                        updateTarget(tier, { min: Number(event.target.value) || 0 })
+                      }
+                    />
+                    <span>–</span>
+                    <input
+                      className="text-input"
+                      type="number"
+                      min={0}
+                      max={100}
+                      aria-label={`${tier} 최대 승률`}
+                      value={targets[tier].max}
+                      onChange={(event) =>
+                        updateTarget(tier, { max: Number(event.target.value) || 0 })
+                      }
+                    />
+                    <span>%</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           {enemyMessage && <p className="card-note">{enemyMessage}</p>}
           {enemies.length === 0 ? (
             <p className="card-note">
@@ -590,6 +666,7 @@ export function RpgPanel({
                     const fit = difficultyFit(
                       (enemy.tier ?? "normal") as RpgDifficulty,
                       winRate,
+                      targets,
                     );
                     const fitLabel =
                       fit.status === "too-easy"

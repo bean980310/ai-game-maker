@@ -7,6 +7,7 @@ import {
   enemyPower,
   enemyTierRank,
   normalizeDifficulty,
+  normalizeDifficultyTargets,
   normalizeRpgEnemy,
   normalizeRpgSession,
   readRpgEnemyDefinition,
@@ -18,6 +19,7 @@ import {
   suggestDifficulty,
   suggestStatAdjustment,
   snapshotRpgView,
+  tierForWinRate,
   type RpgRuntime,
 } from "../src";
 
@@ -402,5 +404,25 @@ describe("difficulty fit", () => {
       max: 80,
       status: "ok",
     });
+  });
+
+  it("honors custom target bands and clamps invalid ranges", () => {
+    const targets = normalizeDifficultyTargets({
+      easy: { min: 90, max: 100 },
+      normal: { min: 60, max: 90 },
+      hard: { min: 30, max: 60 },
+      boss: { min: 0, max: 30 },
+    });
+    expect(difficultyFit("normal", 70, targets).status).toBe("ok");
+    expect(difficultyFit("normal", 95, targets).status).toBe("too-easy");
+    expect(difficultyFit("normal", 40, targets).status).toBe("too-hard");
+    expect(tierForWinRate(95, targets)).toBe("easy");
+    expect(tierForWinRate(70, targets)).toBe("normal");
+
+    const clamped = normalizeDifficultyTargets({
+      easy: { min: 120, max: -5 },
+    });
+    expect(clamped.easy).toEqual({ min: 0, max: 100 });
+    expect(clamped.normal).toEqual({ min: 50, max: 80 });
   });
 });

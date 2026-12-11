@@ -173,6 +173,19 @@ test.describe("project search", () => {
     await expect(results).toHaveCount(1);
     await expect(results.first()).toContainText("에셋");
   });
+
+  test("imports a template from a share link", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "검색", exact: true }).click();
+    const linkInput = page.getByLabel("템플릿 공유 링크");
+    const link =
+      "aigm-template:v1:eyJmb3JtYXQiOiJhaWdtLXRlbXBsYXRlIiwidmVyc2lvbiI6MSwidGVtcGxhdGVzIjpbeyJpZCI6ImUyZS10ZW1wbGF0ZSIsIm5hbWUiOiJFMkUg6rO17JygIiwiYm9keSI6IiMge3txdWVyeX19In1dfQ";
+    await linkInput.fill(link);
+    await expect(linkInput).toHaveValue(link);
+    await page.getByRole("button", { name: "링크 가져오기", exact: true }).click();
+    await expect(page.getByLabel("템플릿 이름")).toHaveValue("E2E 공유");
+    await expect(page.getByLabel("사용자 템플릿")).toHaveValue("# {{query}}");
+  });
 });
 
 test.describe("TCG balance simulation", () => {
@@ -277,6 +290,23 @@ test.describe("RPG enemies", () => {
     await expect(page.locator(".card-note").filter({ hasText: "조정" })).toBeVisible();
     await row.getByRole("button", { name: "전투", exact: true }).click();
     await expect(page.locator(".sheet-panel")).toContainText("테스트 골렘");
+  });
+
+  test("edits difficulty target bands", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("tab", { name: "RPG", exact: true }).click();
+    await page.getByRole("button", { name: /적 편집/ }).click();
+    await page.getByRole("button", { name: "목표 구간", exact: true }).click();
+
+    const easyMin = page.getByLabel("easy 최소 승률");
+    await expect(easyMin).toHaveValue("80");
+    await easyMin.fill("85");
+    await easyMin.blur();
+    await expect(easyMin).toHaveValue("85");
+
+    await page.getByRole("button", { name: "기본값", exact: true }).click();
+    await expect(easyMin).toHaveValue("80");
   });
 });
 

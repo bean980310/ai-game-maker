@@ -74,11 +74,43 @@ export const TcgSettingsSchema = z.object({
 
 export const DEFAULT_TCG_SETTINGS = { playerDeck: [...TCG_DECK_DEFAULT] };
 
-export const KitSettingsSchema = z.object({
-  tcg: TcgSettingsSchema.default(DEFAULT_TCG_SETTINGS),
+/** Inclusive win-rate band (percent) used to judge an RPG enemy's tier. */
+export const DifficultyRangeSchema = z.object({
+  min: z.number().min(0).max(100).default(0),
+  max: z.number().min(0).max(100).default(100),
 });
 
-export const DEFAULT_KIT_SETTINGS = { tcg: DEFAULT_TCG_SETTINGS };
+export const RpgDifficultyTargetsSchema = z.object({
+  easy: DifficultyRangeSchema.default({ min: 80, max: 100 }),
+  normal: DifficultyRangeSchema.default({ min: 50, max: 80 }),
+  hard: DifficultyRangeSchema.default({ min: 20, max: 50 }),
+  boss: DifficultyRangeSchema.default({ min: 0, max: 20 }),
+});
+
+export const DEFAULT_RPG_DIFFICULTY_TARGETS = {
+  easy: { min: 80, max: 100 },
+  normal: { min: 50, max: 80 },
+  hard: { min: 20, max: 50 },
+  boss: { min: 0, max: 20 },
+};
+
+export const RpgSettingsSchema = z.object({
+  difficultyTargets: RpgDifficultyTargetsSchema.default(DEFAULT_RPG_DIFFICULTY_TARGETS),
+});
+
+export const DEFAULT_RPG_SETTINGS = {
+  difficultyTargets: DEFAULT_RPG_DIFFICULTY_TARGETS,
+};
+
+export const KitSettingsSchema = z.object({
+  tcg: TcgSettingsSchema.default(DEFAULT_TCG_SETTINGS),
+  rpg: RpgSettingsSchema.default(DEFAULT_RPG_SETTINGS),
+});
+
+export const DEFAULT_KIT_SETTINGS = {
+  tcg: DEFAULT_TCG_SETTINGS,
+  rpg: DEFAULT_RPG_SETTINGS,
+};
 
 export const ProjectSettingsSchema = z.object({
   genre: GenreSchema.default("custom"),

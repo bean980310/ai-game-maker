@@ -29,14 +29,19 @@ import { validateExternalManifests, type ValidatedExternalManifest } from "../li
 import { confirmAction } from "../lib/dialogs";
 import {
   compareExtensionHistory,
+  createExtensionSnapshot,
+  deleteExtensionSnapshot,
   deleteExternalManifest,
   exportExtensionHistory,
   getExtensionHistory,
+  getExtensionSnapshots,
   importExtensionManifest,
   openExtensionsDir,
   restoreExtensionHistory,
+  restoreExtensionSnapshot,
   scanExternalManifests,
   type ExtensionHistoryEntry,
+  type ExtensionSnapshot,
 } from "../lib/extensions";
 import { PreferencesCard } from "./PreferencesCard";
 import { GenerationSettingsPanel } from "./GenerationSettingsPanel";
@@ -321,10 +326,13 @@ export function SystemPanel({
   >({ state: "idle" });
   const [external, setExternal] = useState<ValidatedExternalManifest[] | null>(null);
   const [history, setHistory] = useState<ExtensionHistoryEntry[] | null>(null);
-  const [historyFilter, setHistoryFilter] = useState<"all" | "import" | "replace" | "delete">(
-    "all",
-  );
+  const [historyFilter, setHistoryFilter] = useState<
+    "all" | "import" | "replace" | "delete" | "snapshot" | "restore"
+  >("all");
   const [historyMessage, setHistoryMessage] = useState<string | null>(null);
+  const [snapshots, setSnapshots] = useState<ExtensionSnapshot[] | null>(null);
+  const [snapshotLabel, setSnapshotLabel] = useState("");
+  const [snapshotMessage, setSnapshotMessage] = useState<string | null>(null);
   const [compare, setCompare] = useState<{
     file: string;
     before: unknown;
@@ -577,6 +585,18 @@ export function SystemPanel({
             <button
               type="button"
               className="ghost-button"
+              disabled={!isTauri()}
+              onClick={() => {
+                void getExtensionSnapshots()
+                  .then(setSnapshots)
+                  .catch(() => setSnapshots([]));
+              }}
+            >
+              스냅샷
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
               disabled={!isTauri() || scanState.state === "working"}
               onClick={() => {
                 void importExtensionManifest()
@@ -657,7 +677,8 @@ export function SystemPanel({
                 value={historyFilter}
                 onChange={(event) =>
                   setHistoryFilter(
-                    event.target.value as "all" | "import" | "replace" | "delete",
+                    event.target.value as
+                      "all" | "import" | "replace" | "delete" | "snapshot" | "restore",
                   )
                 }
               >
@@ -665,6 +686,8 @@ export function SystemPanel({
                 <option value="import">가져오기</option>
                 <option value="replace">교체</option>
                 <option value="delete">삭제</option>
+                <option value="snapshot">스냅샷</option>
+                <option value="restore">복원</option>
               </select>
               <button
                 type="button"
@@ -811,6 +834,113 @@ export function SystemPanel({
                 ))}
             </ul>
           )}
+          {snapshots && (
+            <div className="snapshot-panel">
+              <div className="campaign-add">
+                <input
+                  className="text-input"
+                  aria-label="스냅샷 이름"
+                  placeholder="스냅샷 이름 (선택)"
+                  value={snapshotLabel}
+                  onChange={(event) => setSnapshotLabel(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="ghost-button"
+                  disabled={!isTauri()}
+                  onClick={() => {
+                    void (async () => {
+                      const record = await createExtensionSnapshot(snapshotLabel);
+                      setSnapshots(await getExtensionSnapshots());
+                      setSnapshotLabel("");
+                      setSnapshotMessage(
+                        `스냅샷 저장됨: ${record.label} (${record.files.length} files)`,
+                      );
+                    })().catch((error: unknown) => {
+                      setSnapshotMessage(
+                        error instanceof Error ? error.message : String(error),
+                      );
+                    });
+                  }}
+                >
+                  스냅샷 저장
+                </button>
+              </div>
+              {snapshotMessage && <p className="card-note">{snapshotMessage}</p>}
+              {snapshots.length === 0 ? (
+                <p className="card-note">저장된 스냅샷이 없습니다.</p>
+              ) : (
+                <ul className="manifest-list">
+                  {snapshots.map((snapshot) => (
+                    <li key={snapshot.at}>
+                      <strong>{snapshot.label}</strong>
+                      <span>
+                        {snapshot.files.length} files ·{" "}
+                        {new Date(snapshot.at).toLocaleString("ko-KR", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      <div className="manifest-actions">
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => {
+                            void (async () => {
+                              if (
+                                !(await confirmAction(
+                                  `"${snapshot.label}" 스냅샷으로 복원할까요?`,
+                                ))
+                              ) {
+                                return;
+                              }
+                              const changed = await restoreExtensionSnapshot(snapshot.at);
+                              await runExtensionScan();
+                              setHistory(await getExtensionHistory());
+                              setSnapshots(await getExtensionSnapshots());
+                              setSnapshotMessage(`${changed}개 파일을 복원했습니다.`);
+                            })().catch((error: unknown) => {
+                              setSnapshotMessage(
+                                error instanceof Error ? error.message : String(error),
+                              );
+                            });
+                          }}
+                        >
+                          복원
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button"
+                          onClick={() => {
+                            void (async () => {
+                              if (
+                                !(await confirmAction(
+                                  `"${snapshot.label}" 스냅샷을 삭제할까요?`,
+                                ))
+                              ) {
+                                return;
+                              }
+                              await deleteExtensionSnapshot(snapshot.at);
+                              setSnapshots(await getExtensionSnapshots());
+                              setSnapshotMessage("스냅샷을 삭제했습니다.");
+                            })().catch((error: unknown) => {
+                              setSnapshotMessage(
+                                error instanceof Error ? error.message : String(error),
+                              );
+                            });
+                          }}
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <p className="card-note">
             코드 레벨 확장 API입니다. 외부 매니페스트는 읽고 검증만 하며 코드를 실행하지
             않습니다. 새 킷은 워크스페이스 패키지로 등록합니다.
@@ -833,9 +963,9 @@ export function SystemPanel({
             <DetailRow label="rng" value="mulberry32 (seeded)" />
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
-            <DetailRow label="tests" value="13 kernel · 40 project" />
+            <DetailRow label="tests" value="13 kernel · 43 project" />
             <DetailRow label="kit" value="vn 13 · tcg 35" />
-            <DetailRow label="kits" value="trpg 11 · rpg 22" />
+            <DetailRow label="kits" value="trpg 11 · rpg 23" />
           </div>
         </article>
       </section>

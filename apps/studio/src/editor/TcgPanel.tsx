@@ -22,7 +22,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { CardArt } from "../components/CardArt";
-import { loadConflictResolution, saveConflictResolution } from "../lib/deckImportPrefs";
+import {
+  deleteConflictProfile,
+  loadActiveConflictProfile,
+  loadConflictProfiles,
+  loadConflictResolution,
+  saveConflictProfile,
+  saveConflictResolution,
+  setActiveConflictProfile,
+  type DeckConflictProfile,
+} from "../lib/deckImportPrefs";
 import { confirmAction } from "../lib/dialogs";
 import { exportDeckBundle, exportDeckPreset, importDeckPresets } from "../lib/deckSharing";
 import { TcgCardEditor } from "./TcgCardEditor";
@@ -68,6 +77,11 @@ export function TcgPanel({
   const [pendingResolutions, setPendingResolutions] = useState<
     Record<number, "skip" | "rename" | "overwrite">
   >({});
+  const [conflictProfiles, setConflictProfiles] = useState<DeckConflictProfile[]>(() =>
+    loadConflictProfiles(),
+  );
+  const [activeProfileId, setActiveProfileId] = useState(() => loadActiveConflictProfile().id);
+  const [profileName, setProfileName] = useState("");
 
   const deck = project.settings.kits.tcg.playerDeck;
   const deckRef = useRef(deck);
@@ -282,10 +296,57 @@ export function TcgPanel({
     setPendingSelected(selected ? new Set(pendingPresets.map((_, index) => index)) : new Set());
   };
 
+  const refreshConflictProfiles = () => {
+    setConflictProfiles(loadConflictProfiles());
+    setActiveProfileId(loadActiveConflictProfile().id);
+  };
+
   const setAllResolutions = (resolution: "skip" | "rename" | "overwrite") => {
     saveConflictResolution(resolution);
     setPendingResolutions(
       Object.fromEntries(pendingConflictIndexes.map((index) => [index, resolution])),
+    );
+    refreshConflictProfiles();
+  };
+
+  const applyConflictProfile = (id: string) => {
+    setActiveConflictProfile(id);
+    const profile = loadConflictProfiles().find((entry) => entry.id === id);
+    setConflictProfiles(loadConflictProfiles());
+    setActiveProfileId(id);
+    if (profile) {
+      setPendingResolutions(
+        Object.fromEntries(pendingConflictIndexes.map((index) => [index, profile.resolution])),
+      );
+    }
+  };
+
+  const addConflictProfile = () => {
+    const name = profileName.trim();
+    if (!name) {
+      setPresetError("프로필 이름을 입력하세요.");
+      return;
+    }
+    const firstIndex = pendingConflictIndexes[0];
+    const resolution =
+      firstIndex !== undefined
+        ? (pendingResolutions[firstIndex] ?? loadConflictResolution())
+        : loadConflictResolution();
+    const profile = saveConflictProfile(name, resolution);
+    if (!profile) return;
+    setProfileName("");
+    setPresetError(null);
+    applyConflictProfile(profile.id);
+  };
+
+  const removeConflictProfile = () => {
+    deleteConflictProfile(activeProfileId);
+    const next = loadConflictProfiles();
+    const active = loadActiveConflictProfile();
+    setConflictProfiles(next);
+    setActiveProfileId(active.id);
+    setPendingResolutions(
+      Object.fromEntries(pendingConflictIndexes.map((index) => [index, active.resolution])),
     );
   };
 
@@ -952,6 +1013,40 @@ export function TcgPanel({
                     </button>
                   </div>
                 </div>
+                {pendingConflictIndexes.length > 0 && (
+                  <div className="campaign-add conflict-profiles">
+                    <span className="card-note">충돌 규칙 프로필</span>
+                    <select
+                      className="select-input"
+                      aria-label="충돌 규칙 프로필"
+                      value={activeProfileId}
+                      onChange={(event) => applyConflictProfile(event.target.value)}
+                    >
+                      {conflictProfiles.map((profile) => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.name} ({profile.resolution})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="text-input preset-name"
+                      placeholder="새 프로필 이름"
+                      value={profileName}
+                      onChange={(event) => setProfileName(event.target.value)}
+                    />
+                    <button type="button" className="ghost-button" onClick={addConflictProfile}>
+                      프로필 추가
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      disabled={conflictProfiles.length <= 1}
+                      onClick={removeConflictProfile}
+                    >
+                      프로필 삭제
+                    </button>
+                  </div>
+                )}
                 <ul className="preset-preview-list">
                   {pendingPresets.map((preset, index) => {
                     const conflict = presets.some((entry) => entry.preset.name === preset.name);
@@ -981,6 +1076,7 @@ export function TcgPanel({
                                 const value = event.target.value as
                                   "skip" | "rename" | "overwrite";
                                 saveConflictResolution(value);
+                                refreshConflictProfiles();
                                 setPendingResolutions((current) => ({
                                   ...current,
                                   [index]: value,

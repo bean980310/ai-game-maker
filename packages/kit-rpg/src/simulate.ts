@@ -1,6 +1,40 @@
-import type { RpgDifficulty } from "./enemy";
+import { RPG_TIER_ORDER, type RpgDifficulty } from "./enemy";
 import { createRpgRuntime, createRpgState, getRpgState } from "./runtime";
 import type { RpgEnemy, RpgPlayer, RpgSessionSnapshot } from "./types";
+
+export interface DifficultyRange {
+  min: number;
+  max: number;
+}
+
+export type DifficultyTargets = Record<RpgDifficulty, DifficultyRange>;
+
+export const DEFAULT_DIFFICULTY_TARGETS: DifficultyTargets = {
+  easy: { min: 80, max: 100 },
+  normal: { min: 50, max: 80 },
+  hard: { min: 20, max: 50 },
+  boss: { min: 0, max: 20 },
+};
+
+function clampPercent(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(100, value));
+}
+
+/** Clamps authored target bands so min <= max and both stay within 0..100. */
+export function normalizeDifficultyTargets(
+  value?: Partial<Record<RpgDifficulty, Partial<DifficultyRange>>> | null,
+): DifficultyTargets {
+  const out = {} as DifficultyTargets;
+  for (const tier of RPG_TIER_ORDER) {
+    const fallback = DEFAULT_DIFFICULTY_TARGETS[tier];
+    const raw = value?.[tier];
+    const min = clampPercent(raw?.min, fallback.min);
+    const max = clampPercent(raw?.max, fallback.max);
+    out[tier] = { min: Math.min(min, max), max: Math.max(min, max) };
+  }
+  return out;
+}
 
 export interface RpgSimulationOptions {
   games?: number;
@@ -147,10 +181,33 @@ export interface DifficultySuggestion {
   reason: string;
 }
 
+/** Picks the tier whose target band contains the win rate, else the nearest band. */
+export function tierForWinRate(
+  winRatePercent: number,
+  targets: DifficultyTargets = DEFAULT_DIFFICULTY_TARGETS,
+): RpgDifficulty {
+  const normalized = normalizeDifficultyTargets(targets);
+  for (const tier of RPG_TIER_ORDER) {
+    const { min, max } = normalized[tier];
+    if (winRatePercent >= min && winRatePercent <= max) return tier;
+  }
+  let best: RpgDifficulty = "normal";
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const tier of RPG_TIER_ORDER) {
+    const { min, max } = normalized[tier];
+    const distance = Math.abs(winRatePercent - (min + max) / 2);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = tier;
+    }
+  }
+  return best;
+}
+
 /** Suggests a tier from a short greedy simulation against the player. */
 export function suggestDifficulty(
   enemy: RpgEnemy,
-  options: { games?: number; seed?: number } = {},
+  options: { games?: number; seed?: number; targets?: DifficultyTargets } = {},
 ): DifficultySuggestion {
   const games = Math.max(10, Math.min(200, Math.round(options.games ?? 40)));
   const result = simulateRpgBattles({
@@ -159,8 +216,9 @@ export function suggestDifficulty(
     enemy,
   });
   const winRate = result.wins / result.games;
-  const tier: RpgDifficulty =
-    winRate >= 0.8 ? "easy" : winRate >= 0.5 ? "normal" : winRate >= 0.2 ? "hard" : "boss";
+  const targets = normalizeDifficultyTargets(options.targets);
+  const tier = tierForWinRate(winRate * 100, targets);
+  const band = targets[tier];
   return {
     tier,
     winRate: Number((winRate * 100).toFixed(1)),
@@ -169,7 +227,7 @@ export function suggestDifficulty(
     losses: result.losses,
     averageTurns: result.averageTurns,
     averageHpPercent: result.averageHpPercent,
-    reason: `${result.games}판 중 ${result.wins}승 (승률 ${(winRate * 100).toFixed(1)}%). 80/50/20% 기준으로 ${tier}을 추천합니다.`,
+    reason: `${result.games}판 중 ${result.wins}승 (승률 ${(winRate * 100).toFixed(1)}%). 목표 구간 ${tier} ${band.min}–${band.max}%에 맞춰 ${tier}을 추천합니다.`,
   };
 }
 
@@ -215,16 +273,14 @@ export interface DifficultyFit {
   status: DifficultyFitStatus;
 }
 
-const FIT_RANGES: Record<RpgDifficulty, [number, number]> = {
-  easy: [80, 100],
-  normal: [50, 80],
-  hard: [20, 50],
-  boss: [0, 20],
-};
-
 /** Compares a simulated win rate with the authored tier's target band. */
-export function difficultyFit(tier: RpgDifficulty, winRatePercent: number): DifficultyFit {
-  const [min, max] = FIT_RANGES[tier] ?? FIT_RANGES.normal;
+export function difficultyFit(
+  tier: RpgDifficulty,
+  winRatePercent: number,
+  targets: DifficultyTargets = DEFAULT_DIFFICULTY_TARGETS,
+): DifficultyFit {
+  const normalized = normalizeDifficultyTargets(targets);
+  const { min, max } = normalized[tier] ?? normalized.normal;
   const status: DifficultyFitStatus =
     winRatePercent > max ? "too-easy" : winRatePercent < min ? "too-hard" : "ok";
   return { min, max, status };

@@ -7,7 +7,9 @@ use tauri::Manager;
 
 const MAX_FILES: usize = 100;
 const HISTORY_FILE: &str = "history.json";
+const SNAPSHOT_FILE: &str = "snapshots.json";
 const MAX_HISTORY: usize = 50;
+const MAX_SNAPSHOTS: usize = 20;
 const MAX_FILE_BYTES: u64 = 256 * 1024;
 
 #[derive(Debug, Serialize)]
@@ -41,6 +43,21 @@ pub struct HistoryRecord {
 pub struct HistoryComparison {
     pub before: Option<Value>,
     pub after: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotFile {
+    pub file: String,
+    pub content: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotRecord {
+    pub at: u64,
+    pub label: String,
+    pub files: Vec<SnapshotFile>,
 }
 
 #[derive(Debug, Serialize)]
@@ -104,6 +121,105 @@ fn append_history(
     fs::write(history_path(dir), text).map_err(|error| format!("write history: {error}"))
 }
 
+fn snapshot_path(dir: &Path) -> PathBuf {
+    dir.join(SNAPSHOT_FILE)
+}
+
+fn read_snapshots(dir: &Path) -> Vec<SnapshotRecord> {
+    let Ok(text) = fs::read_to_string(snapshot_path(dir)) else {
+        return Vec::new();
+    };
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+fn write_snapshots(dir: &Path, records: &[SnapshotRecord]) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+    let text = serde_json::to_string_pretty(records)
+        .map_err(|error| format!("serialize snapshots: {error}"))?;
+    fs::write(snapshot_path(dir), text).map_err(|error| format!("write snapshots: {error}"))
+}
+
+fn capture_snapshot(dir: &Path, label: &str) -> Result<SnapshotRecord, String> {
+    let scan = scan_dir(dir)?;
+    let mut files: Vec<SnapshotFile> = scan
+        .files
+        .into_iter()
+        .map(|file| SnapshotFile {
+            file: file.file,
+            content: file.content,
+        })
+        .collect();
+    files.sort_by(|left, right| left.file.cmp(&right.file));
+
+    let mut records = read_snapshots(dir);
+    let mut at = crate::project_files::unix_millis();
+    while records.iter().any(|entry| entry.at == at) {
+        at = at.saturating_add(1);
+    }
+    let trimmed = label.trim();
+    let label = if trimmed.is_empty() {
+        format!("snapshot-{at}")
+    } else {
+        trimmed.chars().take(80).collect()
+    };
+    let record = SnapshotRecord { at, label, files };
+    records.insert(0, record.clone());
+    records.truncate(MAX_SNAPSHOTS);
+    write_snapshots(dir, &records)?;
+    Ok(record)
+}
+
+fn restore_snapshot(dir: &Path, at: u64) -> Result<usize, String> {
+    let records = read_snapshots(dir);
+    let record = records
+        .iter()
+        .find(|entry| entry.at == at)
+        .ok_or_else(|| format!("snapshot not found: {at}"))?;
+    let current = scan_dir(dir)?;
+    let mut changed = 0usize;
+
+    for snapshot in &record.files {
+        validate_manifest_file_name(&snapshot.file)?;
+        let target = dir.join(&snapshot.file);
+        let previous = read_manifest_value(&target);
+        if previous.as_ref() == Some(&snapshot.content) {
+            continue;
+        }
+        let text = serde_json::to_string_pretty(&snapshot.content)
+            .map_err(|error| format!("serialize manifest: {error}"))?;
+        fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
+        fs::write(&target, text)
+            .map_err(|error| format!("write {}: {error}", target.display()))?;
+        append_history(dir, "snapshot", &snapshot.file, previous)?;
+        changed += 1;
+    }
+
+    for current_file in current.files {
+        if record.files.iter().any(|entry| entry.file == current_file.file) {
+            continue;
+        }
+        let target = dir.join(&current_file.file);
+        if target.is_file() {
+            fs::remove_file(&target)
+                .map_err(|error| format!("delete {}: {error}", target.display()))?;
+        }
+        append_history(dir, "snapshot", &current_file.file, Some(current_file.content))?;
+        changed += 1;
+    }
+
+    Ok(changed)
+}
+
+fn delete_snapshot(dir: &Path, at: u64) -> Result<(), String> {
+    let mut records = read_snapshots(dir);
+    let before = records.len();
+    records.retain(|entry| entry.at != at);
+    if records.len() == before {
+        return Err(format!("snapshot not found: {at}"));
+    }
+    write_snapshots(dir, &records)
+}
+
 fn scan_dir(dir: &Path) -> Result<ManifestScan, String> {
     fs::create_dir_all(dir).map_err(|error| format!("create {}: {error}", dir.display()))?;
     let mut entries: Vec<PathBuf> = fs::read_dir(dir)
@@ -113,6 +229,7 @@ fn scan_dir(dir: &Path) -> Result<ManifestScan, String> {
             path.is_file()
                 && path.extension().and_then(|value| value.to_str()) == Some("json")
                 && path.file_name().and_then(|value| value.to_str()) != Some(HISTORY_FILE)
+                && path.file_name().and_then(|value| value.to_str()) != Some(SNAPSHOT_FILE)
         })
         .collect();
     entries.sort();
@@ -355,6 +472,57 @@ pub fn extensions_history<R: tauri::Runtime>(
 }
 
 #[tauri::command]
+pub fn extensions_snapshot<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    label: String,
+) -> Result<SnapshotRecord, String> {
+    let dir = extensions_dir(&app)?;
+    let record = capture_snapshot(&dir, &label)?;
+    crate::diagnostics::log(
+        "info",
+        &format!(
+            "captured extension snapshot {} ({} files)",
+            record.at,
+            record.files.len()
+        ),
+    );
+    Ok(record)
+}
+
+#[tauri::command]
+pub fn extensions_snapshots<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<SnapshotRecord>, String> {
+    let dir = extensions_dir(&app)?;
+    Ok(read_snapshots(&dir))
+}
+
+#[tauri::command]
+pub fn extensions_restore_snapshot<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    at: u64,
+) -> Result<usize, String> {
+    let dir = extensions_dir(&app)?;
+    let changed = restore_snapshot(&dir, at)?;
+    crate::diagnostics::log(
+        "info",
+        &format!("restored extension snapshot {at} ({changed} files changed)"),
+    );
+    Ok(changed)
+}
+
+#[tauri::command]
+pub fn extensions_delete_snapshot<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    at: u64,
+) -> Result<(), String> {
+    let dir = extensions_dir(&app)?;
+    delete_snapshot(&dir, at)?;
+    crate::diagnostics::log("info", &format!("deleted extension snapshot {at}"));
+    Ok(())
+}
+
+#[tauri::command]
 pub fn extensions_scan<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<ManifestScan, String> {
@@ -492,6 +660,50 @@ mod tests {
         let comparison = compare_history(&dir, replace.at).expect("compare");
         assert_eq!(comparison.before.expect("before")["id"], "v1");
         assert_eq!(comparison.after.expect("after")["id"], "v2");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn captures_and_restores_whole_snapshots() {
+        let dir = temp_dir("snapshot");
+        fs::write(dir.join("a.json"), r#"{"id":"a1"}"#).expect("a1");
+        fs::write(dir.join("b.json"), r#"{"id":"b1"}"#).expect("b1");
+
+        let snapshot = capture_snapshot(&dir, "before edits").expect("capture");
+        assert_eq!(snapshot.label, "before edits");
+        assert_eq!(snapshot.files.len(), 2);
+
+        fs::write(dir.join("a.json"), r#"{"id":"a2"}"#).expect("a2");
+        fs::remove_file(dir.join("b.json")).expect("remove b");
+        fs::write(dir.join("c.json"), r#"{"id":"c1"}"#).expect("c1");
+
+        let changed = restore_snapshot(&dir, snapshot.at).expect("restore");
+        assert_eq!(changed, 3);
+        let a = read_manifest_value(&dir.join("a.json")).expect("a");
+        assert_eq!(a["id"], "a1");
+        let b = read_manifest_value(&dir.join("b.json")).expect("b");
+        assert_eq!(b["id"], "b1");
+        assert!(!dir.join("c.json").exists());
+
+        let history = read_history(&dir);
+        assert!(history.iter().any(|entry| entry.action == "snapshot"));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn lists_and_deletes_snapshots() {
+        let dir = temp_dir("snapshot-list");
+        fs::write(dir.join("a.json"), r#"{"id":"a"}"#).expect("a");
+        let first = capture_snapshot(&dir, "").expect("first");
+        let second = capture_snapshot(&dir, "second").expect("second");
+        assert_eq!(read_snapshots(&dir).len(), 2);
+        assert!(first.label.starts_with("snapshot-"));
+
+        delete_snapshot(&dir, first.at).expect("delete");
+        let remaining = read_snapshots(&dir);
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].at, second.at);
+        assert!(delete_snapshot(&dir, first.at).is_err());
         fs::remove_dir_all(&dir).ok();
     }
 

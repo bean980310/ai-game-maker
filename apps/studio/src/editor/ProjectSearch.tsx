@@ -14,7 +14,9 @@ import { exportTemplateLibrary, importTemplateLibrary } from "../lib/templateFil
 import {
   loadTemplates,
   newTemplateId,
+  parseTemplateShareLink,
   saveTemplates,
+  templateShareLink,
   type SearchTemplate,
 } from "../lib/templateLibrary";
 import type { Selection } from "./useProjectEditor";
@@ -161,6 +163,8 @@ export function ProjectSearch({
     () => loadTemplates()[0]?.id ?? null,
   );
   const [templateMessage, setTemplateMessage] = useState<string | null>(null);
+  const [shareLinkInput, setShareLinkInput] = useState("");
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
   const [exportState, setExportState] = useState<
     | { state: "idle" }
     | { state: "working" }
@@ -264,6 +268,43 @@ export function ProjectSearch({
     } catch (error) {
       setTemplateMessage(error instanceof Error ? error.message : String(error));
     }
+  };
+
+  const copyTemplateLink = async () => {
+    if (!selectedTemplate) {
+      setShareMessage("공유할 템플릿을 선택하세요.");
+      return;
+    }
+    try {
+      const link = templateShareLink(selectedTemplate);
+      if (isTauri()) {
+        await writeText(link);
+      } else {
+        await navigator.clipboard.writeText(link);
+      }
+      setShareMessage("공유 링크를 복사했습니다.");
+    } catch {
+      setShareMessage("공유 링크를 복사하지 못했습니다.");
+    }
+  };
+
+  const importTemplateLink = () => {
+    const imported = parseTemplateShareLink(shareLinkInput);
+    if (imported.length === 0) {
+      setShareMessage("링크를 해석할 수 없습니다.");
+      return;
+    }
+    const first = imported[0];
+    if (!first) return;
+    const merged = new Map(templates.map((template) => [template.id, template]));
+    for (const template of imported) merged.set(template.id, template);
+    const next = [...merged.values()].slice(-30);
+    setTemplates(next);
+    saveTemplates(next);
+    setSelectedTemplateId(first.id);
+    setCopyTemplate(`custom:${first.id}`);
+    setShareLinkInput("");
+    setShareMessage(`${imported.length}개 템플릿을 링크에서 가져왔습니다.`);
   };
 
   const copyResults = async () => {
@@ -451,12 +492,13 @@ export function ProjectSearch({
             </div>
           )}
         </div>
-        {copyFormat === "markdown" && copyTemplate.startsWith("custom:") && (
+        {copyFormat === "markdown" && (
           <div className="search-template-editor">
             <div className="search-template-head">
               <input
                 className="text-input"
                 aria-label="템플릿 이름"
+                placeholder="사용자 템플릿이 없습니다"
                 value={selectedTemplate?.name ?? ""}
                 onChange={(event) => updateSelectedTemplate({ name: event.target.value })}
                 onBlur={() => saveTemplates(templates)}
@@ -467,6 +509,7 @@ export function ProjectSearch({
               <button
                 type="button"
                 className="ghost-button"
+                disabled={!selectedTemplate}
                 onClick={() => void removeTemplate()}
               >
                 삭제
@@ -491,6 +534,7 @@ export function ProjectSearch({
               aria-label="사용자 템플릿"
               value={selectedTemplate?.body ?? ""}
               placeholder={"# {{query}}\n결과 {{count}}개\n\n{{list}}"}
+              disabled={!selectedTemplate}
               onChange={(event) => updateSelectedTemplate({ body: event.target.value })}
               onBlur={() => saveTemplates(templates)}
             />
@@ -499,6 +543,26 @@ export function ProjectSearch({
                 {"{{query}} {{scope}} {{count}} {{list}} {{table}} {{date}}"}
               </p>
             </div>
+            <div className="search-template-actions">
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => void copyTemplateLink()}
+              >
+                공유 링크 복사
+              </button>
+              <input
+                className="text-input"
+                aria-label="템플릿 공유 링크"
+                placeholder="aigm-template:v1:…"
+                value={shareLinkInput}
+                onChange={(event) => setShareLinkInput(event.target.value)}
+              />
+              <button type="button" className="ghost-button" onClick={importTemplateLink}>
+                링크 가져오기
+              </button>
+            </div>
+            {shareMessage && <p className="card-note">{shareMessage}</p>}
             {templateMessage && <p className="card-note">{templateMessage}</p>}
           </div>
         )}

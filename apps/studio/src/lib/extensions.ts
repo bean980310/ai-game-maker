@@ -115,3 +115,30 @@ export interface HistoryComparison {
 export function compareExtensionHistory(at: number): Promise<HistoryComparison> {
   return invoke<HistoryComparison>("extensions_compare", { at });
 }
+
+export interface ExtensionSnapshotFile {
+  file: string;
+  content: unknown;
+}
+
+export interface ExtensionSnapshot {
+  at: number;
+  label: string;
+  files: ExtensionSnapshotFile[];
+}
+
+export function createExtensionSnapshot(label: string): Promise<ExtensionSnapshot> {
+  return invoke<ExtensionSnapshot>("extensions_snapshot", { label });
+}
+
+export function getExtensionSnapshots(): Promise<ExtensionSnapshot[]> {
+  return invoke<ExtensionSnapshot[]>("extensions_snapshots");
+}
+
+export function restoreExtensionSnapshot(at: number): Promise<number> {
+  return invoke<number>("extensions_restore_snapshot", { at });
+}
+
+export function deleteExtensionSnapshot(at: number): Promise<void> {
+  return invoke<void>("extensions_delete_snapshot", { at });
+}

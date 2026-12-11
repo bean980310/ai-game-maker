@@ -1,3 +1,4 @@
+import { decodeTemplateLink, encodeTemplateLink } from "@aigm/project";
 import { loadCustomTemplate } from "./searchExport";
 
 export interface SearchTemplate {
@@ -51,4 +52,19 @@ export function newTemplateId(): string {
       ? crypto.randomUUID()
       : `${Date.now().toString(36)}`;
   return `template-${random}`;
+}
+
+/** Encodes one template as a portable `aigm-template:v1:` link. */
+export function templateShareLink(template: SearchTemplate): string {
+  return encodeTemplateLink([template]);
+}
+
+/** Encodes the whole library as a portable `aigm-template:v1:` link. */
+export function templateLibraryShareLink(templates: readonly SearchTemplate[]): string {
+  return encodeTemplateLink(templates);
+}
+
+/** Parses a share link, returning an empty array for malformed input. */
+export function parseTemplateShareLink(link: string): SearchTemplate[] {
+  return decodeTemplateLink(link) ?? [];
 }

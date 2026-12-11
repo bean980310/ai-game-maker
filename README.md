@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 17 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 18 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -557,6 +557,23 @@ pnpm test:e2e
   마이그레이션됩니다.
 - **이력 일괄 롤백**: 이력 항목을 여러 개 선택해 최신순으로 복원합니다.
 
+## Production Beta · Sprint 18 (프로필 & 공유)
+
+- **덱 충돌 규칙 프로필**: `이름 변경/덮어쓰기/건너뛰기` 조합을 이름으로 저장하고
+  가져오기 미리보기에서 프로필을 전환합니다. 마지막 선택은 활성 프로필에 반영되며
+  기존 단일 설정은 자동으로 기본 프로필로 마이그레이션됩니다.
+- **난이도 커브 목표 편집**: RPG 적 편집의 `목표 구간`에서 easy/normal/hard/boss의
+  목표 승률 범위를 프로젝트 설정(`settings.kits.rpg.difficultyTargets`)에 저장합니다.
+  난이도 적합도와 난이도 제안이 편집한 구간을 사용하고, `기본값`으로 되돌릴 수 있습니다.
+- **템플릿 공유 링크**: 검색 템플릿을 `aigm-template:v1:<base64url>` 링크로 복사하고
+  링크를 붙여넣어 가져옵니다. 서버 없이 오프라인에서 동작하며, 단일 템플릿과
+  라이브러리 모두 같은 형식을 사용합니다.
+- **이력 시점 스냅샷**: 확장 매니페스트 전체를 이름과 함께 스냅샷으로 저장하고,
+  스냅샷 시점으로 복원하거나 삭제합니다. 복원은 변경/추가/삭제된 파일을 모두
+  되돌리고 각 변경을 이력에 `snapshot` 작업으로 기록합니다(최대 20개).
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 13 · kit-tcg 35 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 25 · rust 45 (+3 integration) · e2e 19
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -953,6 +970,14 @@ Production Beta Sprint 17:
 - [x] 확장 매니페스트 이력 다중 선택 롤백
 - [x] 테스트: engine 13 · schema 7 · project 39 · kit-vn 10 · kit-tcg 35 · kit-trpg 11 · kit-rpg 22 · extensions 6 · python 25 · rust 43 (+3 integration) · e2e 15
 
+Production Beta Sprint 18:
+
+- [x] 덱 충돌 규칙 프로필 (이름 저장/전환/삭제, 기존 설정 마이그레이션)
+- [x] 난이도 커브 목표 구간 편집 + 적합도/제안 연동
+- [x] 검색 템플릿 공유 링크 (`aigm-template:v1:`, 오프라인)
+- [x] 확장 매니페스트 전체 스냅샷 저장/복원/삭제
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 13 · kit-tcg 35 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 25 · rust 45 (+3 integration) · e2e 19
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -964,4 +989,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 18 — 충돌 규칙 프로필, 난이도 커브 목표 편집, 템플릿 공유 링크, 이력 시점 스냅샷.
+- 다음: Sprint 19 — TCG 카드 세트/컬렉션, VN 플레이 세이브/로드, 오디오 SFX 믹싱.
