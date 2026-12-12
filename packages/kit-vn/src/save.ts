@@ -147,6 +147,40 @@ export function snapshotVnSaveFromWorld(world: WorldState, now = Date.now()): Vn
   return snapshotVnSave(state ?? emptyState(), now);
 }
 
+export const VN_SAVE_DOCUMENT_FORMAT = "aigm-vn-save";
+export const VN_SAVE_DOCUMENT_VERSION = 1;
+
+export interface VnSaveDocument {
+  format: typeof VN_SAVE_DOCUMENT_FORMAT;
+  version: number;
+  name: string;
+  save: VnSave;
+}
+
+export function createVnSaveDocument(name: string, save: VnSave): VnSaveDocument {
+  return {
+    format: VN_SAVE_DOCUMENT_FORMAT,
+    version: VN_SAVE_DOCUMENT_VERSION,
+    name: name.trim().slice(0, 60) || "VN 세이브",
+    save,
+  };
+}
+
+export function parseVnSaveDocument(raw: unknown): VnSaveDocument | null {
+  if (!isRecord(raw)) return null;
+  if (
+    raw["format"] !== VN_SAVE_DOCUMENT_FORMAT ||
+    raw["version"] !== VN_SAVE_DOCUMENT_VERSION
+  ) {
+    return null;
+  }
+  const name = typeof raw["name"] === "string" ? raw["name"].trim().slice(0, 60) : "";
+  if (!name) return null;
+  const save = normalizeVnSave(raw["save"]);
+  if (!save) return null;
+  return { format: VN_SAVE_DOCUMENT_FORMAT, version: VN_SAVE_DOCUMENT_VERSION, name, save };
+}
+
 export interface VnSaveSlot {
   id: string;
   name: string;

@@ -12,6 +12,7 @@ import {
   type VnView,
 } from "@aigm/kit-vn";
 import { confirmAction } from "../lib/dialogs";
+import { exportVnSave, importVnSave } from "../lib/saveSharing";
 import type { Project } from "@aigm/schema";
 import { VnAudio, VnStage } from "@aigm/runtime-web";
 import { isTauri } from "@tauri-apps/api/core";
@@ -287,6 +288,27 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     setSaveMessage("세이브를 삭제했습니다.");
   };
 
+  const exportSlot = async (slot: VnSaveSlot) => {
+    try {
+      const path = await exportVnSave(slot.name, slot.save);
+      if (path) setSaveMessage(`저장됨: ${path}`);
+    } catch (error) {
+      setSaveMessage(errorMessage(error));
+    }
+  };
+
+  const importSlot = async () => {
+    try {
+      const document = await importVnSave();
+      if (!document) return;
+      saveVnSlot(project.meta.id, document.name, document.save);
+      refreshSlots();
+      setSaveMessage(`가져옴: ${document.name}`);
+    } catch (error) {
+      setSaveMessage(errorMessage(error));
+    }
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = viewRef.current;
     if (!current) return;
@@ -416,6 +438,9 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
               <button type="button" className="toolbar-button" onClick={saveSlot}>
                 저장
               </button>
+              <button type="button" className="ghost-button" onClick={() => void importSlot()}>
+                가져오기
+              </button>
             </div>
             {slots.length === 0 ? (
               <p className="card-note">저장된 슬롯이 없습니다.</p>
@@ -440,6 +465,13 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
                         onClick={() => loadSlot(slot)}
                       >
                         불러오기
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => void exportSlot(slot)}
+                      >
+                        내보내기
                       </button>
                       <button
                         type="button"

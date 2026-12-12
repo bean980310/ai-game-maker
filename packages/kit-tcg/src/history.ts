@@ -64,25 +64,62 @@ function normalizeCommands(value: unknown): TcgReplayCommand[] {
     .slice(0, 5000);
 }
 
-export function readTcgMatch(source: TcgMatchSource): TcgMatchSummary | null {
-  const raw = source.components?.[TCG_MATCH_COMPONENT];
-  if (!isRecord(raw)) return null;
-  const winner = shortText(raw["winner"], 60);
-  const deck = stringList(raw["deck"], 60);
+export function normalizeTcgMatchSummary(value: unknown): TcgMatchSummary | null {
+  if (!isRecord(value)) return null;
+  const winner = shortText(value["winner"], 60);
+  const deck = stringList(value["deck"], 60);
   return {
     winner: winner || null,
-    turns: boundedInt(raw["turns"], 0, 9999, 0),
-    playerHp: boundedInt(raw["playerHp"], 0, 9999, 0),
-    opponentHp: boundedInt(raw["opponentHp"], 0, 9999, 0),
-    at: boundedInt(raw["at"], 0, Number.MAX_SAFE_INTEGER, 0),
+    turns: boundedInt(value["turns"], 0, 9999, 0),
+    playerHp: boundedInt(value["playerHp"], 0, 9999, 0),
+    opponentHp: boundedInt(value["opponentHp"], 0, 9999, 0),
+    at: boundedInt(value["at"], 0, Number.MAX_SAFE_INTEGER, 0),
     deck,
-    mode: shortText(raw["mode"], 40, "vs-ai") || "vs-ai",
-    seed: boundedInt(raw["seed"], 0, 4_294_967_295, 1),
-    playerDeck: stringList(raw["playerDeck"], 60),
-    opponentDeck: stringList(raw["opponentDeck"], 60),
-    autoOpponent: raw["autoOpponent"] !== false,
-    commands: normalizeCommands(raw["commands"]),
+    mode: shortText(value["mode"], 40, "vs-ai") || "vs-ai",
+    seed: boundedInt(value["seed"], 0, 4_294_967_295, 1),
+    playerDeck: stringList(value["playerDeck"], 60),
+    opponentDeck: stringList(value["opponentDeck"], 60),
+    autoOpponent: value["autoOpponent"] !== false,
+    commands: normalizeCommands(value["commands"]),
   };
+}
+
+export function readTcgMatch(source: TcgMatchSource): TcgMatchSummary | null {
+  return normalizeTcgMatchSummary(source.components?.[TCG_MATCH_COMPONENT]);
+}
+
+export const TCG_MATCH_FORMAT = "aigm-tcg-match";
+export const TCG_MATCH_VERSION = 1;
+
+export interface TcgMatchDocument {
+  format: typeof TCG_MATCH_FORMAT;
+  version: number;
+  name: string;
+  summary: TcgMatchSummary;
+}
+
+export function createTcgMatchDocument(
+  name: string,
+  summary: TcgMatchSummary,
+): TcgMatchDocument {
+  return {
+    format: TCG_MATCH_FORMAT,
+    version: TCG_MATCH_VERSION,
+    name: name.trim().slice(0, 80) || "TCG 매치",
+    summary,
+  };
+}
+
+export function parseTcgMatchDocument(raw: unknown): TcgMatchDocument | null {
+  if (!isRecord(raw)) return null;
+  if (raw["format"] !== TCG_MATCH_FORMAT || raw["version"] !== TCG_MATCH_VERSION) {
+    return null;
+  }
+  const name = shortText(raw["name"], 80);
+  if (!name) return null;
+  const summary = normalizeTcgMatchSummary(raw["summary"]);
+  if (!summary) return null;
+  return { format: TCG_MATCH_FORMAT, version: TCG_MATCH_VERSION, name, summary };
 }
 
 export interface TcgMatchOptions {

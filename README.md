@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 22 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 23 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -632,6 +632,20 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 18 · kit-tcg 38 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 28 · rust 46 (+3 integration) · e2e 24
 
+## Production Beta · Sprint 23 (공유 & 프리셋)
+
+- **TCG 매치 공유**: 매치 기록을 `aigm-tcg-match` JSON(`.match.json`)으로 내보내고
+  가져옵니다. 리플레이 커맨드까지 포함되므로 다른 기기에서도 같은 매치를 재생할 수
+  있습니다. 매치 기록의 `공유`/`매치 가져오기` 버튼을 사용합니다.
+- **VN 세이브 가져오기/내보내기**: 세이브 슬롯을 `aigm-vn-save` JSON(`.save.json`)으로
+  내보내고 가져옵니다. 가져온 세이브는 새 슬롯으로 추가되며, 스튜디오 프리뷰의
+  `세이브 슬롯` 패널에서 슬롯별 `내보내기`와 `가져오기`를 제공합니다.
+- **SFX 프리셋 확장**: UI/자연/전투/감정/이동 카테고리의 내장 프리셋 25종과
+  사용자 프리셋 저장(`localStorage`, 최대 40개)을 추가했습니다. 라인 인스펙터에서
+  카테고리 선택, 프리셋 저장, 사용자 초기화가 가능합니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 19 · kit-tcg 39 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 28 · rust 46 (+3 integration) · e2e 25
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -662,7 +676,7 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
 
 ### 한계
 - 주문은 대상 지정 없이 영웅 피해/회복/드로우만 지원합니다.
-- 매치 내보내기/공유와 온라인 대전은 아직 없습니다.
+- 온라인 대전과 매치 리플레이 영상 내보내기는 아직 없습니다.
 
 ## 비주얼 노벨 완성 (Production Beta)
 
@@ -683,7 +697,8 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
   동작합니다. Playwright의 production CSP 테스트로 검증합니다.
 
 ### 한계
-- 세이브 슬롯은 최대 20개이며 `localStorage`에만 저장됩니다(클라우드 동기화 없음).
+- 세이브 슬롯은 최대 20개이며 `localStorage`에 저장됩니다. JSON 가져오기/내보내기로
+  공유할 수 있지만 클라우드 동기화는 없습니다.
 - 텍스트 속도는 프로젝트 설정으로 저장되며, 라인별 속도 오버라이드는 없습니다.
 
 ## AI 서비스 사용자 지정 (S10)
@@ -1065,6 +1080,13 @@ Production Beta Sprint 22:
 - [x] SFX HTTP 실백엔드 어댑터 (`AIGM_SFX_URL` / `AIGM_SFX_MODEL`)
 - [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 18 · kit-tcg 38 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 28 · rust 46 (+3 integration) · e2e 24
 
+Production Beta Sprint 23:
+
+- [x] TCG 매치 공유 (`aigm-tcg-match` JSON, 리플레이 커맨드 포함)
+- [x] VN 세이브 가져오기/내보내기 (`aigm-vn-save` JSON)
+- [x] SFX 프리셋 확장 (카테고리 25종 + 사용자 프리셋)
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 19 · kit-tcg 39 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 28 · rust 46 (+3 integration) · e2e 25
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -1076,4 +1098,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 23 — TCG 매치 공유, VN 세이브 가져오기/내보내기, SFX 프리셋 확장.
+- 다음: Sprint 24 — TCG 온라인 대전, VN 세이브 클라우드 동기화, SFX 프리셋 공유.

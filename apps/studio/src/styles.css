@@ -1747,6 +1747,17 @@ body {
   color: var(--text-faint);
 }
 
+.sfx-preset-grid {
+  max-height: 150px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.sfx-preset-grid .ghost-button {
+  padding: 3px 7px;
+  font-size: 9px;
+}
+
 .inspector-meta-block {
   display: flex;
   flex-direction: column;

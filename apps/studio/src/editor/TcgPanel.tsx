@@ -38,6 +38,7 @@ import {
 } from "../lib/deckImportPrefs";
 import { confirmAction } from "../lib/dialogs";
 import { exportDeckBundle, exportDeckPreset, importDeckPresets } from "../lib/deckSharing";
+import { exportTcgMatch, importTcgMatch } from "../lib/matchSharing";
 import { TcgCardEditor } from "./TcgCardEditor";
 
 type Target = "hero" | { instanceId: string };
@@ -374,6 +375,41 @@ export function TcgPanel({
       draft.entities = draft.entities.filter((entity) => entity.kind !== "tcg.match");
     }, "tcg:match:clear");
     setMatchMessage("매치 기록을 모두 삭제했습니다.");
+  };
+
+  const shareMatch = async (
+    entity: (typeof project.entities)[number],
+    summary: NonNullable<ReturnType<typeof readTcgMatch>>,
+  ) => {
+    try {
+      const path = await exportTcgMatch(entity.name, summary);
+      if (path) setMatchMessage(`저장됨: ${path}`);
+    } catch (error) {
+      setMatchMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const importMatch = async () => {
+    try {
+      const document = await importTcgMatch();
+      if (!document) return;
+      onUpdate((draft) => {
+        let index = 1;
+        while (draft.entities.some((entity) => entity.id === `match-${index}`)) {
+          index += 1;
+        }
+        draft.entities.push({
+          id: `match-${index}`,
+          kind: "tcg.match",
+          name: document.name,
+          tags: ["imported"],
+          components: { [TCG_MATCH_COMPONENT]: document.summary },
+        });
+      }, "tcg:match:import");
+      setMatchMessage(`가져옴: ${document.name}`);
+    } catch (error) {
+      setMatchMessage(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const startReplay = (summary: NonNullable<ReturnType<typeof readTcgMatch>>) => {
@@ -784,14 +820,19 @@ export function TcgPanel({
             <h4>
               매치 기록 <span className="count">{matches.length}</span>
             </h4>
-            <button
-              type="button"
-              className="ghost-button"
-              disabled={matches.length === 0}
-              onClick={() => void clearMatches()}
-            >
-              기록 지우기
-            </button>
+            <div className="campaign-add">
+              <button type="button" className="ghost-button" onClick={() => void importMatch()}>
+                매치 가져오기
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={matches.length === 0}
+                onClick={() => void clearMatches()}
+              >
+                기록 지우기
+              </button>
+            </div>
           </div>
           {matchMessage && <p className="card-note">{matchMessage}</p>}
           {matches.length === 0 ? (
@@ -822,6 +863,13 @@ export function TcgPanel({
                         onClick={() => startReplay(summary)}
                       >
                         리플레이
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => void shareMatch(entity, summary)}
+                      >
+                        공유
                       </button>
                       <button
                         type="button"

@@ -21,7 +21,9 @@ import {
   assessCards,
   collectCardDefinitions,
   collectCardSets,
+  createTcgMatchDocument,
   createTcgMatchSummary,
+  parseTcgMatchDocument,
   readTcgMatch,
   createTcgRuntime,
   getTcgResource,
@@ -757,5 +759,47 @@ describe("match history", () => {
     expect(stored?.seed).toBe(7);
     expect(stored?.commands).toEqual([{ tick: 1, type: "tcg.start", payload: undefined }]);
     expect(readTcgMatch({ id: "plain", name: "plain" })).toBeNull();
+  });
+
+  it("round-trips a shared match document", () => {
+    const summary = createTcgMatchSummary(
+      {
+        status: "ended",
+        turn: 4,
+        activePlayer: "p1",
+        winner: "p1",
+        players: [
+          {
+            id: "p1",
+            name: "플레이어",
+            hp: 12,
+            mana: 0,
+            maxMana: 0,
+            deckCount: 0,
+            handCount: 0,
+            board: [],
+          },
+          {
+            id: "p2",
+            name: "AI",
+            hp: 0,
+            mana: 0,
+            maxMana: 0,
+            deckCount: 0,
+            handCount: 0,
+            board: [],
+          },
+        ],
+        activeHand: [],
+        log: [],
+      },
+      ["scout"],
+      1,
+      "vs-ai",
+      { seed: 3, commands: [{ tick: 1, type: "tcg.start" }] },
+    );
+    const document = createTcgMatchDocument("공유 매치", summary);
+    expect(parseTcgMatchDocument(JSON.parse(JSON.stringify(document)))).toEqual(document);
+    expect(parseTcgMatchDocument({ format: "other", version: 1 })).toBeNull();
   });
 });

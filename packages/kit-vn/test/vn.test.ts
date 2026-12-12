@@ -3,12 +3,14 @@ import { verifyReplay } from "@aigm/engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createVnRuntime,
+  createVnSaveDocument,
   deleteVnSaveSlot,
   getVnResource,
   lintVnProject,
   listVnSaveSlots,
   loadVnSaveSlot,
   normalizeVnSave,
+  parseVnSaveDocument,
   saveVnSlot,
   selectVnView,
   snapshotVnSaveFromWorld,
@@ -274,6 +276,14 @@ describe("VN save slots", () => {
     expect(loadVnSaveSlot("p1", slot.id)?.state.nodeId).toBe(save.state.nodeId);
     deleteVnSaveSlot("p1", slot.id);
     expect(listVnSaveSlots("p1")).toHaveLength(0);
+  });
+
+  it("round-trips a shared save document", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const document = createVnSaveDocument("공유 세이브", save);
+    expect(parseVnSaveDocument(JSON.parse(JSON.stringify(document)))).toEqual(document);
+    expect(parseVnSaveDocument({ format: "other", version: 1 })).toBeNull();
   });
 
   it("migrates the legacy single save into a slot", () => {

@@ -3,6 +3,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { confirmAction } from "../lib/dialogs";
 import { fetchAssetPreview, isAssetResult } from "../lib/jobs";
+import {
+  SFX_CATEGORIES,
+  allSfxPresets,
+  clearCustomSfxPresets,
+  saveCustomSfxPreset,
+} from "../lib/sfxPresets";
 import { nextAssetId } from "./assetIds";
 import { normalizeColor, readComponent, stringField } from "./entityComponents";
 import { GenerationPanel } from "./GenerationPanel";
@@ -479,8 +485,6 @@ interface NodeInspectorProps {
   onDelete: () => void;
 }
 
-const SFX_PRESETS = ["클릭", "후우", "차임", "폭발", "발소리"];
-
 function NodeInspector({
   project,
   projectRoot,
@@ -493,6 +497,8 @@ function NodeInspector({
   const voiceJob = useGenerationJob();
   const sfxJob = useGenerationJob();
   const [sfxPrompt, setSfxPrompt] = useState("");
+  const [sfxPresets, setSfxPresets] = useState(() => allSfxPresets());
+  const [sfxCategory, setSfxCategory] = useState<(typeof SFX_CATEGORIES)[number]>("전체");
   const update = (mutate: (node: FlowNode) => void, key?: string) =>
     onUpdate((draft) => {
       const flow = draft.flows.find((candidate) => candidate.id === flowId);
@@ -597,6 +603,24 @@ function NodeInspector({
       });
     });
   };
+
+  const saveSfxPreset = () => {
+    const preset = saveCustomSfxPreset(sfxPrompt, sfxPrompt);
+    if (!preset) return;
+    setSfxPresets(allSfxPresets());
+    setSfxCategory("사용자");
+    setSfxPrompt("");
+  };
+
+  const resetSfxPresets = () => {
+    clearCustomSfxPresets();
+    setSfxPresets(allSfxPresets());
+    setSfxCategory("전체");
+  };
+
+  const visibleSfxPresets = sfxPresets.filter(
+    (preset) => sfxCategory === "전체" || preset.category === sfxCategory,
+  );
 
   return (
     <aside className="inspector" aria-label="노드 인스펙터">
@@ -719,15 +743,43 @@ function NodeInspector({
               </button>
             </div>
             <div className="campaign-add">
-              {SFX_PRESETS.map((preset) => (
+              <select
+                className="select-input"
+                aria-label="SFX 카테고리"
+                value={sfxCategory}
+                onChange={(event) =>
+                  setSfxCategory(event.target.value as (typeof SFX_CATEGORIES)[number])
+                }
+              >
+                {SFX_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={!sfxPrompt.trim()}
+                onClick={saveSfxPreset}
+              >
+                프리셋 저장
+              </button>
+              <button type="button" className="ghost-button" onClick={resetSfxPresets}>
+                사용자 초기화
+              </button>
+            </div>
+            <div className="campaign-add sfx-preset-grid">
+              {visibleSfxPresets.map((preset) => (
                 <button
-                  key={preset}
+                  key={preset.id}
                   type="button"
                   className="ghost-button"
+                  title={preset.prompt}
                   disabled={!isTauri() || sfxJob.busy}
-                  onClick={() => void generateLineSfx(preset)}
+                  onClick={() => void generateLineSfx(preset.prompt)}
                 >
-                  {preset}
+                  {preset.name}
                 </button>
               ))}
             </div>

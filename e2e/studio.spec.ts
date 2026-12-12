@@ -363,6 +363,20 @@ test.describe("VN story tools", () => {
     await expect(page.getByRole("button", { name: /검사/ })).not.toContainText("0/0");
   });
 
+  test("saves a custom SFX preset", async ({ page }) => {
+    await page.goto("/");
+    await page.locator(".story-table tbody tr").first().click();
+    await expect(page.locator(".inspector")).toContainText("SFX");
+
+    await page.getByPlaceholder("효과음 설명").fill("테스트 효과");
+    await page.getByRole("button", { name: "프리셋 저장", exact: true }).click();
+    await expect(page.getByLabel("SFX 카테고리")).toHaveValue("사용자");
+    await expect(page.locator(".sfx-preset-grid")).toContainText("테스트 효과");
+
+    await page.getByRole("button", { name: "사용자 초기화", exact: true }).click();
+    await expect(page.locator(".sfx-preset-grid")).not.toContainText("테스트 효과");
+  });
+
   test("adjusts VN text speed", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "프리뷰", exact: true }).click();
