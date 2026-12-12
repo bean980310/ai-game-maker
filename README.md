@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 20 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 21 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -601,6 +601,20 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 37 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 26 · rust 46 (+3 integration) · e2e 22
 
+## Production Beta · Sprint 21 (리플레이 & 연출)
+
+- **TCG 매치 리플레이**: 매치 기록에 시드·양쪽 덱·AI 여부·외부 커맨드 로그를 함께
+  저장합니다. `매치 기록`의 `리플레이`를 누르면 같은 시드/덱으로 커널을 재구성하고
+  `다음` 버튼으로 한 커맨드씩 재생합니다. 리플레이 중에는 보드 조작이 비활성화됩니다.
+- **VN 타자기/텍스트 속도**: `settings.kits.vn.textSpeed`(초당 글자 수, 0=즉시)를
+  추가했습니다. PixiJS 스테이지가 대사를 타자기처럼 표시하며, 프리뷰 사이드 패널의
+  `text speed` 슬라이더로 조절합니다. 익스포트 플레이어도 같은 설정을 사용합니다.
+- **SFX 볼륨 ducking**: `settings.audio.duck`(기본 0.35)을 추가했습니다. 보이스나
+  SFX가 재생되는 동안 BGM 볼륨을 자동으로 낮추고, 끝나면 복원합니다. 프리뷰의
+  `duck` 슬라이더로 조절할 수 있습니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 37 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 26 · rust 46 (+3 integration) · e2e 23
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -631,7 +645,7 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
 
 ### 한계
 - 주문은 대상 지정 없이 영웅 피해/회복/드로우만 지원합니다.
-- 사이드보드와 매치 리플레이 저장은 아직 없습니다.
+- 사이드보드와 매치 내보내기/공유는 아직 없습니다.
 
 ## 비주얼 노벨 완성 (Production Beta)
 
@@ -652,8 +666,8 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
   동작합니다. Playwright의 production CSP 테스트로 검증합니다.
 
 ### 한계
-- 타자기 효과/텍스트 속도 조절은 아직 없습니다.
 - 세이브는 단일 슬롯(`localStorage`)이며, 세이브 목록/이름 지정은 없습니다.
+- 텍스트 속도는 프로젝트 설정으로 저장되며, 라인별 속도 오버라이드는 없습니다.
 
 ## AI 서비스 사용자 지정 (S10)
 
@@ -1020,6 +1034,13 @@ Production Beta Sprint 20:
 - [x] SFX 생성 provider/엔드포인트 + 라인 인스펙터 프리셋 라이브러리
 - [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 37 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 26 · rust 46 (+3 integration) · e2e 22
 
+Production Beta Sprint 21:
+
+- [x] TCG 매치 리플레이 (시드/덱/커맨드 로그 저장 + 단계별 재생)
+- [x] VN 타자기/텍스트 속도 (`settings.kits.vn.textSpeed`, 프리뷰/플레이어)
+- [x] SFX/BGM ducking (`settings.audio.duck`, 보이스·SFX 재생 중 BGM 감쇠)
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 37 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 26 · rust 46 (+3 integration) · e2e 23
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -1031,4 +1052,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 21 — TCG 매치 리플레이, VN 타자기/텍스트 속도, SFX 볼륨 ducking.
+- 다음: Sprint 22 — TCG 사이드보드, VN 다중 세이브 슬롯, SFX 실백엔드 어댑터.

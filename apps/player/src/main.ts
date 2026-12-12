@@ -174,6 +174,7 @@ async function main(): Promise<void> {
     onAdvance: () => dispatch({ type: "vn.advance" }),
     onChoice: (targetId) => dispatch({ type: "vn.choose", payload: { targetId } }),
   });
+  stage.setTextSpeed(project.settings.kits.vn.textSpeed);
   await stage.setImages(imageAssets);
 
   if (flowId) {

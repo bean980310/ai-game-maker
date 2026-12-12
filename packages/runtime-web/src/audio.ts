@@ -3,9 +3,17 @@ export interface AudioVolumes {
   bgm: number;
   voice: number;
   sfx: number;
+  /** BGM multiplier while voice/SFX is playing (1 = no ducking). */
+  duck: number;
 }
 
-const DEFAULT_VOLUMES: AudioVolumes = { master: 0.8, bgm: 0.5, voice: 1, sfx: 0.8 };
+const DEFAULT_VOLUMES: AudioVolumes = {
+  master: 0.8,
+  bgm: 0.5,
+  voice: 1,
+  sfx: 0.8,
+  duck: 0.35,
+};
 
 function clamp(value: number): number {
   return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
@@ -25,6 +33,7 @@ export class VnAudio {
   private voiceId: string | null = null;
   private sfxKey: string | null = null;
   private voiceEndedHandler: (() => void) | null = null;
+  private readonly duckSources = new Set<string>();
 
   constructor(volumes?: Partial<AudioVolumes>) {
     this.setVolumes(volumes);
@@ -41,10 +50,27 @@ export class VnAudio {
       bgm: clamp(volumes?.bgm ?? this.volumes.bgm),
       voice: clamp(volumes?.voice ?? this.volumes.voice),
       sfx: clamp(volumes?.sfx ?? this.volumes.sfx),
+      duck: clamp(volumes?.duck ?? this.volumes.duck),
     };
-    if (this.bgm) this.bgm.volume = this.volumes.master * this.volumes.bgm;
+    this.updateBgmVolume();
     if (this.voice) this.voice.volume = this.volumes.master * this.volumes.voice;
     if (this.sfx) this.sfx.volume = this.volumes.master * this.volumes.sfx;
+  }
+
+  private duck(source: string): void {
+    this.duckSources.add(source);
+    this.updateBgmVolume();
+  }
+
+  private unduck(source: string): void {
+    this.duckSources.delete(source);
+    this.updateBgmVolume();
+  }
+
+  private updateBgmVolume(): void {
+    if (!this.bgm) return;
+    const duck = this.duckSources.size > 0 ? this.volumes.duck : 1;
+    this.bgm.volume = this.volumes.master * this.volumes.bgm * duck;
   }
 
   playBgm(id: string | null, url: string | undefined): void {
@@ -56,8 +82,8 @@ export class VnAudio {
 
     const audio = new Audio(url);
     audio.loop = true;
-    audio.volume = this.volumes.master * this.volumes.bgm;
     this.bgm = audio;
+    this.updateBgmVolume();
     void audio.play().catch(() => {
       // Autoplay policies can block until the user interacts.
     });
@@ -66,6 +92,7 @@ export class VnAudio {
   playVoice(id: string | null, url: string | undefined): void {
     if (id === this.voiceId && this.voice) return;
     this.voiceId = id;
+    this.unduck("voice");
     this.voice?.pause();
     this.voice = null;
     if (!id || !url) return;
@@ -75,11 +102,15 @@ export class VnAudio {
     audio.addEventListener(
       "ended",
       () => {
-        if (this.voice === audio) this.voiceEndedHandler?.();
+        if (this.voice === audio) {
+          this.unduck("voice");
+          this.voiceEndedHandler?.();
+        }
       },
       { once: true },
     );
     this.voice = audio;
+    this.duck("voice");
     void audio.play().catch(() => {
       // Autoplay policies can block the first line.
     });
@@ -93,13 +124,22 @@ export class VnAudio {
     const key = `${trigger ?? ""}:${id ?? ""}`;
     if (key === this.sfxKey && this.sfx) return;
     this.sfxKey = key;
+    this.unduck("sfx");
     this.sfx?.pause();
     this.sfx = null;
     if (!id || !url) return;
 
     const audio = new Audio(url);
     audio.volume = this.volumes.master * this.volumes.sfx;
+    audio.addEventListener(
+      "ended",
+      () => {
+        if (this.sfx === audio) this.unduck("sfx");
+      },
+      { once: true },
+    );
     this.sfx = audio;
+    this.duck("sfx");
     void audio.play().catch(() => {
       // Autoplay policies can block until the user interacts.
     });
@@ -115,6 +155,7 @@ export class VnAudio {
     this.bgmId = null;
     this.voiceId = null;
     this.sfxKey = null;
+    this.duckSources.clear();
   }
 
   dispose(): void {

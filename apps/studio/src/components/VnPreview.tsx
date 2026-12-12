@@ -178,6 +178,10 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     audio.setVolumes(project.settings.audio);
   }, [audio, project.settings.audio]);
 
+  useEffect(() => {
+    stageRef.current?.setTextSpeed(project.settings.kits.vn.textSpeed);
+  }, [project.settings.kits.vn.textSpeed]);
+
   // Stage is created once; kernel rebuilds do not recreate the renderer.
   useEffect(() => {
     let cancelled = false;
@@ -194,6 +198,7 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
           return;
         }
         stageRef.current = stage;
+        stage.setTextSpeed(projectRef.current.settings.kits.vn.textSpeed);
         await stage.setImages(pendingImagesRef.current);
         if (viewRef.current) stage.render(viewRef.current);
       })
@@ -390,7 +395,7 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
 
         <div className="vn-volume">
           <h4>audio</h4>
-          {(["master", "bgm", "voice", "sfx"] as const).map((key) => (
+          {(["master", "bgm", "voice", "sfx", "duck"] as const).map((key) => (
             <label key={key}>
               <span>{key}</span>
               <input
@@ -408,6 +413,26 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
               <code>{Math.round(project.settings.audio[key] * 100)}</code>
             </label>
           ))}
+        </div>
+
+        <div className="vn-volume">
+          <h4>text</h4>
+          <label>
+            <span>speed</span>
+            <input
+              type="range"
+              min={0}
+              max={120}
+              step={5}
+              value={project.settings.kits.vn.textSpeed}
+              onChange={(event) =>
+                onUpdate((draft) => {
+                  draft.settings.kits.vn.textSpeed = Number(event.target.value);
+                }, "vn:textSpeed")
+              }
+            />
+            <code>{project.settings.kits.vn.textSpeed}</code>
+          </label>
         </div>
 
         <div className="vn-history">

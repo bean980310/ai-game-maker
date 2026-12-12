@@ -3898,6 +3898,14 @@ body {
   background: var(--bg-card);
 }
 
+.replay-bar {
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 8px;
+  background: #0b1016;
+}
+
 .enemy-list {
   display: flex;
   flex-direction: column;

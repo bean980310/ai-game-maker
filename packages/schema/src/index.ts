@@ -52,9 +52,17 @@ export const AudioSettingsSchema = z.object({
   bgm: z.number().min(0).max(1).default(0.5),
   voice: z.number().min(0).max(1).default(1),
   sfx: z.number().min(0).max(1).default(0.8),
+  /** BGM multiplier while voice/SFX is playing (1 = no ducking). */
+  duck: z.number().min(0).max(1).default(0.35),
 });
 
-export const DEFAULT_AUDIO_SETTINGS = { master: 0.8, bgm: 0.5, voice: 1, sfx: 0.8 };
+export const DEFAULT_AUDIO_SETTINGS = {
+  master: 0.8,
+  bgm: 0.5,
+  voice: 1,
+  sfx: 0.8,
+  duck: 0.35,
+};
 
 export const TCG_DECK_DEFAULT = [
   "scout",
@@ -103,14 +111,23 @@ export const DEFAULT_RPG_SETTINGS = {
   difficultyTargets: DEFAULT_RPG_DIFFICULTY_TARGETS,
 };
 
+export const VnSettingsSchema = z.object({
+  /** Typewriter speed in characters per second; 0 renders instantly. */
+  textSpeed: z.number().min(0).max(200).default(40),
+});
+
+export const DEFAULT_VN_SETTINGS = { textSpeed: 40 };
+
 export const KitSettingsSchema = z.object({
   tcg: TcgSettingsSchema.default(DEFAULT_TCG_SETTINGS),
   rpg: RpgSettingsSchema.default(DEFAULT_RPG_SETTINGS),
+  vn: VnSettingsSchema.default(DEFAULT_VN_SETTINGS),
 });
 
 export const DEFAULT_KIT_SETTINGS = {
   tcg: DEFAULT_TCG_SETTINGS,
   rpg: DEFAULT_RPG_SETTINGS,
+  vn: DEFAULT_VN_SETTINGS,
 };
 
 export const ProjectSettingsSchema = z.object({

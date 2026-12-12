@@ -688,6 +688,13 @@ describe("match history", () => {
       },
       ["scout", "guard"],
       123,
+      "vs-ai",
+      {
+        seed: 42,
+        opponentDeck: ["guard"],
+        autoOpponent: false,
+        commands: [{ tick: 1, type: "tcg.start" }],
+      },
     );
     expect(summary).toMatchObject({
       winner: "p1",
@@ -697,6 +704,10 @@ describe("match history", () => {
       at: 123,
       deck: ["scout", "guard"],
       mode: "vs-ai",
+      seed: 42,
+      opponentDeck: ["guard"],
+      autoOpponent: false,
+      commands: [{ tick: 1, type: "tcg.start" }],
     });
 
     const stored = readTcgMatch({
@@ -711,12 +722,22 @@ describe("match history", () => {
           at: 5,
           deck: ["scout", 1],
           mode: "vs-ai",
+          seed: 7,
+          playerDeck: ["scout"],
+          opponentDeck: ["guard"],
+          autoOpponent: true,
+          commands: [
+            { tick: 1, type: "tcg.start" },
+            { tick: 2, type: 5 },
+          ],
         },
       },
     });
     expect(stored?.turns).toBe(99);
     expect(stored?.playerHp).toBe(0);
     expect(stored?.deck).toEqual(["scout"]);
+    expect(stored?.seed).toBe(7);
+    expect(stored?.commands).toEqual([{ tick: 1, type: "tcg.start", payload: undefined }]);
     expect(readTcgMatch({ id: "plain", name: "plain" })).toBeNull();
   });
 });

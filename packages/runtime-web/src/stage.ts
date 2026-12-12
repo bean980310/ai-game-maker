@@ -41,6 +41,8 @@ function hexToNumber(color: string): number {
 export class VnStage {
   private view: VnView | null = null;
   private destroyed = false;
+  private textSpeed = 0;
+  private typewriter: (() => void) | null = null;
   private readonly textures = new Map<string, Texture>();
   private readonly resizeObserver: ResizeObserver;
 
@@ -97,9 +99,21 @@ export class VnStage {
     if (!this.destroyed && this.view) this.render(this.view);
   }
 
+  /** Typewriter speed in characters per second; 0 renders instantly. */
+  setTextSpeed(speed: number): void {
+    const next = Number.isFinite(speed) ? Math.max(0, Math.min(200, speed)) : 0;
+    if (next === this.textSpeed) return;
+    this.textSpeed = next;
+    if (this.view) this.render(this.view);
+  }
+
   render(view: VnView): void {
     if (this.destroyed) return;
     this.view = view;
+    if (this.typewriter) {
+      this.app.ticker.remove(this.typewriter);
+      this.typewriter = null;
+    }
 
     for (const child of this.root.removeChildren()) {
       child.destroy({ children: true });
@@ -316,6 +330,25 @@ export class VnStage {
     });
     text.position.set(104, 550);
     layer.addChild(text);
+
+    if (view.status === "line" && this.textSpeed > 0 && body.length > 0) {
+      text.text = "";
+      let shown = 0;
+      const ticker = () => {
+        if (this.destroyed) return;
+        shown += this.textSpeed * (this.app.ticker.deltaMS / 1000);
+        const count = Math.floor(shown);
+        if (count >= body.length) {
+          text.text = body;
+          this.app.ticker.remove(ticker);
+          if (this.typewriter === ticker) this.typewriter = null;
+        } else {
+          text.text = body.slice(0, count);
+        }
+      };
+      this.typewriter = ticker;
+      this.app.ticker.add(ticker);
+    }
 
     if (view.status === "line") {
       const hint = new Text({

@@ -65,7 +65,15 @@ export function TcgPanel({
   const [showSimulation, setShowSimulation] = useState(false);
   const [showMatches, setShowMatches] = useState(false);
   const [matchMessage, setMatchMessage] = useState<string | null>(null);
+  const [replayActive, setReplayActive] = useState(false);
+  const [replayMessage, setReplayMessage] = useState<string | null>(null);
   const recordedMatchRef = useRef(false);
+  const seedRef = useRef(1);
+  const replayRef = useRef<{
+    commands: { tick: number; type: string; payload?: unknown }[];
+    index: number;
+    autoOpponent: boolean;
+  } | null>(null);
   const [simGames, setSimGames] = useState(200);
   const [simBusy, setSimBusy] = useState(false);
   const [simReport, setSimReport] = useState<TcgSimulationResult | null>(null);
@@ -319,6 +327,61 @@ export function TcgPanel({
     setMatchMessage("매치 기록을 모두 삭제했습니다.");
   };
 
+  const startReplay = (summary: NonNullable<ReturnType<typeof readTcgMatch>>) => {
+    if (summary.commands.length === 0) {
+      setMatchMessage("이 매치에는 저장된 리플레이 명령이 없습니다.");
+      return;
+    }
+    const { kernel } = createTcgRuntime({
+      seed: summary.seed,
+      autoOpponent: summary.autoOpponent,
+      playerDeck: summary.playerDeck.length > 0 ? summary.playerDeck : summary.deck,
+      opponentDeck: summary.opponentDeck.length > 0 ? summary.opponentDeck : summary.deck,
+      definitions: definitionsRef.current,
+    });
+    kernelRef.current = kernel;
+    replayRef.current = {
+      commands: summary.commands,
+      index: 0,
+      autoOpponent: summary.autoOpponent,
+    };
+    recordedMatchRef.current = true;
+    setReplayActive(true);
+    setAttacker(null);
+    setReplayMessage(`리플레이 0/${summary.commands.length}`);
+    setView(selectTcgView(kernel.state));
+  };
+
+  const stepReplay = () => {
+    const replay = replayRef.current;
+    const kernel = kernelRef.current;
+    if (!replay || !kernel) return;
+    const command = replay.commands[replay.index];
+    if (!command) return;
+    kernel.enqueue({ type: command.type, payload: command.payload });
+    kernel.step();
+    if (replay.autoOpponent) {
+      let guard = 0;
+      while (guard < 200) {
+        guard += 1;
+        const match = getTcgResource(kernel.state).match;
+        if (match.status !== "playing" || match.activePlayer === "p1") break;
+        kernel.step();
+      }
+    }
+    replay.index += 1;
+    setAttacker(null);
+    setView(selectTcgView(kernel.state));
+    setReplayMessage(`리플레이 ${replay.index}/${replay.commands.length}`);
+  };
+
+  const exitReplay = () => {
+    replayRef.current = null;
+    setReplayActive(false);
+    setReplayMessage(null);
+    startGame(autoOpponent);
+  };
+
   const pendingConflictIndexes = pendingPresets
     ? pendingPresets
         .map((preset, index) => ({ preset, index }))
@@ -456,6 +519,10 @@ export function TcgPanel({
       });
       kernelRef.current = kernel;
       recordedMatchRef.current = false;
+      seedRef.current = seed;
+      replayRef.current = null;
+      setReplayActive(false);
+      setReplayMessage(null);
       kernel.enqueue({ type: "tcg.start" });
       kernel.step();
       setAttacker(null);
@@ -471,11 +538,25 @@ export function TcgPanel({
   useEffect(() => {
     if (!view || view.status !== "ended" || recordedMatchRef.current) return;
     recordedMatchRef.current = true;
+    const kernel = kernelRef.current;
+    const commands = (kernel?.commandLog ?? [])
+      .filter((record) => record.source === "external")
+      .map((record) => ({
+        tick: record.tick,
+        type: record.command.type,
+        payload: record.command.payload,
+      }));
     const summary = createTcgMatchSummary(
       view,
       deckRef.current,
       Date.now(),
       autoOpponent ? "vs-ai" : "hotseat",
+      {
+        seed: seedRef.current,
+        opponentDeck: deckRef.current,
+        autoOpponent,
+        commands,
+      },
     );
     const resultLabel = summary.winner === "p1" ? "승리" : summary.winner ? "패배" : "무승부";
     onUpdate((draft) => {
@@ -495,6 +576,7 @@ export function TcgPanel({
   }, [view, onUpdate, autoOpponent]);
 
   const dispatch = (type: string, payload?: unknown) => {
+    if (replayActive) return;
     const kernel = kernelRef.current;
     if (!kernel) return;
     kernel.enqueue({ type, payload });
@@ -627,6 +709,18 @@ export function TcgPanel({
         </div>
       </div>
 
+      {replayActive && (
+        <div className="campaign-add replay-bar">
+          <span className="card-note">{replayMessage}</span>
+          <button type="button" className="toolbar-button" onClick={stepReplay}>
+            다음
+          </button>
+          <button type="button" className="ghost-button" onClick={exitReplay}>
+            리플레이 종료
+          </button>
+        </div>
+      )}
+
       {view.status === "ended" && (
         <p className="tcg-winner">게임 종료 — 승자: {view.winner ?? "?"}</p>
       )}
@@ -671,6 +765,14 @@ export function TcgPanel({
                       <button
                         type="button"
                         className="ghost-button"
+                        disabled={summary.commands.length === 0}
+                        onClick={() => startReplay(summary)}
+                      >
+                        리플레이
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button"
                         onClick={() => void deleteMatch(entity)}
                       >
                         삭제
@@ -698,8 +800,10 @@ export function TcgPanel({
               </header>
               <div className="tcg-units">
                 {player.board.map((card) => {
-                  const canSelect = isActive && card.ready && view.status === "playing";
+                  const canSelect =
+                    !replayActive && isActive && card.ready && view.status === "playing";
                   const canTarget =
+                    !replayActive &&
                     !isActive &&
                     attacker !== null &&
                     (enemyTaunts.length === 0 || card.keywords.includes("taunt"));
@@ -785,7 +889,7 @@ export function TcgPanel({
             <button
               type="button"
               className="toolbar-button primary"
-              disabled={enemyTaunts.length > 0}
+              disabled={replayActive || enemyTaunts.length > 0}
               title={enemyTaunts.length > 0 ? "도발 유닛을 먼저 공격해야 합니다." : undefined}
               onClick={() => attack("hero")}
             >
@@ -806,7 +910,7 @@ export function TcgPanel({
         <button
           type="button"
           className="toolbar-button"
-          disabled={view.status !== "playing"}
+          disabled={replayActive || view.status !== "playing"}
           onClick={endTurn}
         >
           턴 종료

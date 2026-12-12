@@ -348,6 +348,21 @@ test.describe("VN story tools", () => {
     await expect(page.getByRole("button", { name: /검사/ })).not.toContainText("0/0");
   });
 
+  test("adjusts VN text speed", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "프리뷰", exact: true }).click();
+    await expect(page.locator(".vn-canvas")).toBeVisible({ timeout: 15000 });
+
+    const slider = page.locator(".vn-volume").nth(1).locator('input[type="range"]');
+    await expect(slider).toHaveValue("40");
+    await slider.evaluate((element) => {
+      const input = element as HTMLInputElement;
+      input.value = "80";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect(slider).toHaveValue("80");
+  });
+
   test("saves and loads VN progress", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "프리뷰", exact: true }).click();
