@@ -128,6 +128,17 @@ test.describe("TCG sideboard", () => {
   });
 });
 
+test.describe("TCG online", () => {
+  test("shows the online room panel", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("button", { name: "온라인", exact: true }).click();
+    await expect(page.locator(".online-panel")).toContainText("온라인 대전");
+    await expect(page.getByLabel("방 코드")).toBeVisible();
+    await expect(page.getByRole("button", { name: "방 만들기", exact: true })).toBeVisible();
+  });
+});
+
 test.describe("TCG match history", () => {
   test("shows an empty match history", async ({ page }) => {
     await page.goto("/");

@@ -7,8 +7,13 @@ import {
   SFX_CATEGORIES,
   allSfxPresets,
   clearCustomSfxPresets,
+  importSfxPresets,
   saveCustomSfxPreset,
 } from "../lib/sfxPresets";
+import {
+  exportSfxPresets,
+  importSfxPresets as importSfxPresetFile,
+} from "../lib/sfxPresetFiles";
 import { nextAssetId } from "./assetIds";
 import { normalizeColor, readComponent, stringField } from "./entityComponents";
 import { GenerationPanel } from "./GenerationPanel";
@@ -499,6 +504,7 @@ function NodeInspector({
   const [sfxPrompt, setSfxPrompt] = useState("");
   const [sfxPresets, setSfxPresets] = useState(() => allSfxPresets());
   const [sfxCategory, setSfxCategory] = useState<(typeof SFX_CATEGORIES)[number]>("전체");
+  const [sfxMessage, setSfxMessage] = useState<string | null>(null);
   const update = (mutate: (node: FlowNode) => void, key?: string) =>
     onUpdate((draft) => {
       const flow = draft.flows.find((candidate) => candidate.id === flowId);
@@ -616,6 +622,29 @@ function NodeInspector({
     clearCustomSfxPresets();
     setSfxPresets(allSfxPresets());
     setSfxCategory("전체");
+    setSfxMessage("사용자 프리셋을 초기화했습니다.");
+  };
+
+  const exportPresets = async () => {
+    try {
+      const path = await exportSfxPresets();
+      if (path) setSfxMessage(`저장됨: ${path}`);
+    } catch (error) {
+      setSfxMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const importPresets = async () => {
+    try {
+      const presets = await importSfxPresetFile();
+      if (presets.length === 0) return;
+      importSfxPresets(presets);
+      setSfxPresets(allSfxPresets());
+      setSfxCategory("사용자");
+      setSfxMessage(`${presets.length}개 프리셋을 가져왔습니다.`);
+    } catch (error) {
+      setSfxMessage(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const visibleSfxPresets = sfxPresets.filter(
@@ -768,7 +797,22 @@ function NodeInspector({
               <button type="button" className="ghost-button" onClick={resetSfxPresets}>
                 사용자 초기화
               </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => void exportPresets()}
+              >
+                내보내기
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => void importPresets()}
+              >
+                가져오기
+              </button>
             </div>
+            {sfxMessage && <p className="card-note">{sfxMessage}</p>}
             <div className="campaign-add sfx-preset-grid">
               {visibleSfxPresets.map((preset) => (
                 <button

@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 23 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 24 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -646,6 +646,21 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 19 · kit-tcg 39 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 28 · rust 46 (+3 integration) · e2e 25
 
+## Production Beta · Sprint 24 (온라인 & 동기화)
+
+- **TCG 온라인 대전**: 생성 서비스의 HTTP 방 릴레이(`/api/v1/tcg/rooms`)를 통해
+  두 클라이언트가 외부 커맨드만 교환합니다. 방 만들기/코드 참가, 닉네임, 호스트
+  시작, 턴 소유권 검사, 상대 턴 핸드 표시를 지원합니다. 커널은 양쪽에서 동일한
+  시드/덱으로 결정론적으로 실행됩니다.
+- **VN 세이브 클라우드 동기화**: 생성 서비스의 `/api/v1/vn/saves` 저장소에 슬롯을
+  업로드/다운로드합니다. 기본 경로는 `~/.aigm/vn-saves`이며 `AIGM_VN_SAVE_DIR`로
+  공유 볼륨을 지정할 수 있습니다. 스튜디오 프리뷰의 `클라우드 업로드`/`클라우드
+  가져오기` 버튼을 사용합니다.
+- **SFX 프리셋 공유**: 사용자 SFX 프리셋을 `aigm-sfx-presets` JSON으로
+  내보내기/가져오기합니다. 라인 인스펙터의 `내보내기`/`가져오기` 버튼을 사용합니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 19 · kit-tcg 39 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 32 · rust 46 (+3 integration) · e2e 26
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -676,7 +691,8 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
 
 ### 한계
 - 주문은 대상 지정 없이 영웅 피해/회복/드로우만 지원합니다.
-- 온라인 대전과 매치 리플레이 영상 내보내기는 아직 없습니다.
+- 온라인 대전은 같은 생성 서비스(HTTP relay)에 연결된 두 클라이언트를 전제로 하며,
+  매치 리플레이 영상 내보내기는 아직 없습니다.
 
 ## 비주얼 노벨 완성 (Production Beta)
 
@@ -697,8 +713,8 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
   동작합니다. Playwright의 production CSP 테스트로 검증합니다.
 
 ### 한계
-- 세이브 슬롯은 최대 20개이며 `localStorage`에 저장됩니다. JSON 가져오기/내보내기로
-  공유할 수 있지만 클라우드 동기화는 없습니다.
+- 세이브 슬롯은 최대 20개이며, 클라우드 동기화는 생성 서비스의
+  `/api/v1/vn/saves` 저장소를 사용합니다(공유 배포 시 `AIGM_VN_SAVE_DIR` 지정).
 - 텍스트 속도는 프로젝트 설정으로 저장되며, 라인별 속도 오버라이드는 없습니다.
 
 ## AI 서비스 사용자 지정 (S10)
@@ -1087,6 +1103,13 @@ Production Beta Sprint 23:
 - [x] SFX 프리셋 확장 (카테고리 25종 + 사용자 프리셋)
 - [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 19 · kit-tcg 39 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 28 · rust 46 (+3 integration) · e2e 25
 
+Production Beta Sprint 24:
+
+- [x] TCG 온라인 대전 (HTTP 방 릴레이, 방 코드, 턴 소유권, 상대 턴 핸드)
+- [x] VN 세이브 클라우드 동기화 (`/api/v1/vn/saves`, 업로드/가져오기)
+- [x] SFX 프리셋 공유 (`aigm-sfx-presets` JSON 내보내기/가져오기)
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 19 · kit-tcg 39 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 32 · rust 46 (+3 integration) · e2e 26
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -1098,4 +1121,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 24 — TCG 온라인 대전, VN 세이브 클라우드 동기화, SFX 프리셋 공유.
+- 다음: Sprint 25 — TCG 관전 모드, VN 세이브 충돌 해소, SFX 프리셋 편집.

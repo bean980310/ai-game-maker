@@ -50,7 +50,9 @@ from .script import (
     build_mock_patch,
 )
 from .sfx import sfx_config, synthesize_sfx
+from .tcg_online import router as tcg_online_router
 from .tts import synthesize, tts_config
+from .vn_saves import router as vn_saves_router
 
 SERVICE_NAME = "aigm-gen"
 SERVICE_VERSION = "0.3.0"
@@ -63,6 +65,8 @@ app = FastAPI(
     title="AI Game Maker Generation Service",
     version=SERVICE_VERSION,
 )
+app.include_router(vn_saves_router)
+app.include_router(tcg_online_router)
 
 # The desktop app passes a random token to the bundled sidecar. When the token
 # is absent (pnpm gen:dev) the service stays open for local development.

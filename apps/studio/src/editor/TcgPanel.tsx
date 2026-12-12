@@ -13,6 +13,7 @@ import {
   validateSideboard,
   createTcgRuntime,
   getTcgResource,
+  selectTcgHand,
   selectTcgView,
   uniqueDeckPresetName,
   simulateTcgGames,
@@ -39,6 +40,13 @@ import {
 import { confirmAction } from "../lib/dialogs";
 import { exportDeckBundle, exportDeckPreset, importDeckPresets } from "../lib/deckSharing";
 import { exportTcgMatch, importTcgMatch } from "../lib/matchSharing";
+import {
+  createOnlineRoom,
+  joinOnlineRoom,
+  pollOnlineEvents,
+  sendOnlineEvent,
+  type OnlineRoom,
+} from "../lib/tcgOnline";
 import { TcgCardEditor } from "./TcgCardEditor";
 
 type Target = "hero" | { instanceId: string };
@@ -77,6 +85,16 @@ export function TcgPanel({
     index: number;
     autoOpponent: boolean;
   } | null>(null);
+  const [showOnline, setShowOnline] = useState(false);
+  const [online, setOnline] = useState<OnlineRoom | null>(null);
+  const [onlineName, setOnlineName] = useState("플레이어");
+  const [onlineRoomInput, setOnlineRoomInput] = useState("");
+  const [onlineMessage, setOnlineMessage] = useState<string | null>(null);
+  const [onlineBusy, setOnlineBusy] = useState(false);
+  const [onlineHand, setOnlineHand] = useState<TcgCardView[]>([]);
+  const onlineRef = useRef<OnlineRoom | null>(null);
+  const onlineSinceRef = useRef(0);
+  const applyOnlineEventRef = useRef<(event: Record<string, unknown>) => void>(() => {});
   const [simGames, setSimGames] = useState(200);
   const [simBusy, setSimBusy] = useState(false);
   const [simReport, setSimReport] = useState<TcgSimulationResult | null>(null);
@@ -467,6 +485,171 @@ export function TcgPanel({
     startGame(autoOpponent);
   };
 
+  const applyOnlineEvent = (event: Record<string, unknown>) => {
+    const room = onlineRef.current;
+    if (!room) return;
+    if (event["type"] === "joined") {
+      setOnlineMessage(`${String(event["name"] ?? event["player"] ?? "상대")} 참가`);
+      return;
+    }
+    if (event["type"] === "start") {
+      const seed = typeof event["seed"] === "number" ? event["seed"] : 1;
+      const playerDeck = Array.isArray(event["playerDeck"])
+        ? event["playerDeck"].filter((id): id is string => typeof id === "string")
+        : deckRef.current;
+      const opponentDeck = Array.isArray(event["opponentDeck"])
+        ? event["opponentDeck"].filter((id): id is string => typeof id === "string")
+        : playerDeck;
+      const { kernel } = createTcgRuntime({
+        seed,
+        autoOpponent: false,
+        playerDeck,
+        opponentDeck,
+        definitions: definitionsRef.current,
+      });
+      kernelRef.current = kernel;
+      seedRef.current = seed;
+      recordedMatchRef.current = false;
+      replayRef.current = null;
+      setReplayActive(false);
+      kernel.enqueue({ type: "tcg.start" });
+      kernel.step();
+      setAttacker(null);
+      setView(selectTcgView(kernel.state));
+      setOnlineHand(selectTcgHand(kernel.state, room.player));
+      setOnlineMessage("온라인 매치 시작");
+      return;
+    }
+    if (event["type"] === "command") {
+      const command = event["command"];
+      if (typeof command !== "object" || command === null) return;
+      const data = command as { type?: unknown; payload?: unknown };
+      if (typeof data.type !== "string") return;
+      const kernel = kernelRef.current;
+      if (!kernel) return;
+      kernel.enqueue({ type: data.type, payload: data.payload });
+      kernel.step();
+      setAttacker(null);
+      setView(selectTcgView(kernel.state));
+      setOnlineHand(selectTcgHand(kernel.state, room.player));
+    }
+  };
+  useEffect(() => {
+    applyOnlineEventRef.current = applyOnlineEvent;
+  });
+
+  useEffect(() => {
+    if (!online) return;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const poll = await pollOnlineEvents(online.room, onlineSinceRef.current);
+        if (cancelled) return;
+        setOnline((current) => {
+          if (!current) return current;
+          if (JSON.stringify(current.players) === JSON.stringify(poll.players)) {
+            return current;
+          }
+          return { ...current, players: poll.players };
+        });
+        for (const entry of poll.events) {
+          onlineSinceRef.current = Math.max(onlineSinceRef.current, entry.id);
+          if (entry.player === online.player) continue;
+          applyOnlineEventRef.current(entry.event);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setOnlineMessage(error instanceof Error ? error.message : String(error));
+        }
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), 700);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [online]);
+
+  const hostOnline = async () => {
+    setOnlineBusy(true);
+    try {
+      const room = await createOnlineRoom(onlineName.trim() || "플레이어");
+      onlineSinceRef.current = 0;
+      onlineRef.current = room;
+      setOnline(room);
+      setOnlineMessage(`방 ${room.room} 생성 · 상대를 기다리는 중`);
+    } catch (error) {
+      setOnlineMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setOnlineBusy(false);
+    }
+  };
+
+  const joinOnline = async () => {
+    const code = onlineRoomInput.trim().toUpperCase();
+    if (!code) {
+      setOnlineMessage("방 코드를 입력하세요.");
+      return;
+    }
+    setOnlineBusy(true);
+    try {
+      const room = await joinOnlineRoom(code, onlineName.trim() || "플레이어");
+      onlineSinceRef.current = 0;
+      onlineRef.current = room;
+      setOnline(room);
+      setOnlineMessage(`방 ${room.room} 참가 · ${room.player}`);
+    } catch (error) {
+      setOnlineMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setOnlineBusy(false);
+    }
+  };
+
+  const startOnlineMatch = useCallback(async () => {
+    if (!online || online.player !== "p1") return;
+    const seed = Math.floor(Math.random() * 1_000_000);
+    const { kernel } = createTcgRuntime({
+      seed,
+      autoOpponent: false,
+      playerDeck: deckRef.current,
+      definitions: definitionsRef.current,
+    });
+    kernelRef.current = kernel;
+    seedRef.current = seed;
+    recordedMatchRef.current = false;
+    replayRef.current = null;
+    setReplayActive(false);
+    kernel.enqueue({ type: "tcg.start" });
+    kernel.step();
+    setAttacker(null);
+    setView(selectTcgView(kernel.state));
+    setOnlineHand(selectTcgHand(kernel.state, online.player));
+    try {
+      await sendOnlineEvent(online.room, "p1", {
+        type: "start",
+        seed,
+        playerDeck: deckRef.current,
+        opponentDeck: deckRef.current,
+      });
+      setOnlineMessage("온라인 매치 시작");
+    } catch (error) {
+      setOnlineMessage(error instanceof Error ? error.message : String(error));
+    }
+  }, [online]);
+
+  const leaveOnline = () => {
+    const room = onlineRef.current;
+    if (room) {
+      void sendOnlineEvent(room.room, room.player, { type: "leave" }).catch(() => {});
+    }
+    onlineRef.current = null;
+    setOnline(null);
+    setOnlineHand([]);
+    setOnlineMessage(null);
+    startGame(autoOpponent);
+  };
+
   const pendingConflictIndexes = pendingPresets
     ? pendingPresets
         .map((preset, index) => ({ preset, index }))
@@ -594,7 +777,10 @@ export function TcgPanel({
 
   const publish = useCallback(() => {
     const kernel = kernelRef.current;
-    if (kernel) setView(selectTcgView(kernel.state));
+    if (!kernel) return;
+    setView(selectTcgView(kernel.state));
+    const room = onlineRef.current;
+    if (room) setOnlineHand(selectTcgHand(kernel.state, room.player));
   }, []);
 
   const startGame = useCallback(
@@ -610,6 +796,9 @@ export function TcgPanel({
       recordedMatchRef.current = false;
       seedRef.current = seed;
       replayRef.current = null;
+      onlineRef.current = null;
+      setOnline(null);
+      setOnlineHand([]);
       setReplayActive(false);
       setReplayMessage(null);
       kernel.enqueue({ type: "tcg.start" });
@@ -625,6 +814,10 @@ export function TcgPanel({
   }, [startGame]);
 
   useEffect(() => {
+    onlineRef.current = online;
+  }, [online]);
+
+  useEffect(() => {
     if (!view || view.status !== "ended" || recordedMatchRef.current) return;
     recordedMatchRef.current = true;
     const kernel = kernelRef.current;
@@ -635,15 +828,16 @@ export function TcgPanel({
         type: record.command.type,
         payload: record.command.payload,
       }));
+    const isOnline = onlineRef.current !== null;
     const summary = createTcgMatchSummary(
       view,
       deckRef.current,
       Date.now(),
-      autoOpponent ? "vs-ai" : "hotseat",
+      isOnline ? "online" : autoOpponent ? "vs-ai" : "hotseat",
       {
         seed: seedRef.current,
         opponentDeck: deckRef.current,
-        autoOpponent,
+        autoOpponent: isOnline ? false : autoOpponent,
         commands,
       },
     );
@@ -668,10 +862,20 @@ export function TcgPanel({
     if (replayActive) return;
     const kernel = kernelRef.current;
     if (!kernel) return;
+    const room = onlineRef.current;
+    if (room && selectTcgView(kernel.state).activePlayer !== room.player) return;
     kernel.enqueue({ type, payload });
     kernel.step();
     setAttacker(null);
     publish();
+    if (room) {
+      void sendOnlineEvent(room.room, room.player, {
+        type: "command",
+        command: { type, payload },
+      }).catch((error: unknown) => {
+        setOnlineMessage(error instanceof Error ? error.message : String(error));
+      });
+    }
   };
 
   const attack = (target: Target) => {
@@ -680,6 +884,10 @@ export function TcgPanel({
   };
 
   const endTurn = () => {
+    if (onlineRef.current) {
+      dispatch("tcg.endTurn");
+      return;
+    }
     const kernel = kernelRef.current;
     if (!kernel) return;
     kernel.enqueue({ type: "tcg.endTurn" });
@@ -728,6 +936,8 @@ export function TcgPanel({
   const activeMana = activePlayer?.mana ?? 0;
   const opponent = view.players.find((player) => player.id !== view.activePlayer);
   const enemyTaunts = opponent?.board.filter((card) => card.keywords.includes("taunt")) ?? [];
+  const hand = online ? onlineHand : view.activeHand;
+  const onlineCanAct = !online || view.activePlayer === online.player;
 
   const spellLabel = (card: TcgCardView): string => {
     if (!card.spell) return "";
@@ -789,6 +999,13 @@ export function TcgPanel({
           </button>
           <button
             type="button"
+            className="toolbar-button"
+            onClick={() => setShowOnline((open) => !open)}
+          >
+            온라인
+          </button>
+          <button
+            type="button"
             className="toolbar-button primary"
             disabled={!deckValidation.ok}
             onClick={() => startGame(autoOpponent)}
@@ -808,6 +1025,71 @@ export function TcgPanel({
             리플레이 종료
           </button>
         </div>
+      )}
+
+      {showOnline && (
+        <section className="online-panel">
+          <div className="deck-editor-head">
+            <h4>온라인 대전</h4>
+            {online && (
+              <button type="button" className="ghost-button" onClick={leaveOnline}>
+                나가기
+              </button>
+            )}
+          </div>
+          {!online ? (
+            <div className="campaign-add">
+              <input
+                className="text-input"
+                aria-label="온라인 닉네임"
+                placeholder="닉네임"
+                value={onlineName}
+                onChange={(event) => setOnlineName(event.target.value)}
+              />
+              <button
+                type="button"
+                className="toolbar-button"
+                disabled={onlineBusy}
+                onClick={() => void hostOnline()}
+              >
+                방 만들기
+              </button>
+              <input
+                className="text-input"
+                aria-label="방 코드"
+                placeholder="방 코드"
+                value={onlineRoomInput}
+                onChange={(event) => setOnlineRoomInput(event.target.value)}
+              />
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={onlineBusy}
+                onClick={() => void joinOnline()}
+              >
+                참가
+              </button>
+            </div>
+          ) : (
+            <div className="campaign-add">
+              <code className="online-room-code">{online.room}</code>
+              <span className="card-note">
+                {online.player} · {Object.values(online.players).join(" vs ")}
+              </span>
+              {online.player === "p1" && (
+                <button
+                  type="button"
+                  className="toolbar-button"
+                  disabled={!online.players.p2}
+                  onClick={() => void startOnlineMatch()}
+                >
+                  온라인 시작
+                </button>
+              )}
+            </div>
+          )}
+          {onlineMessage && <p className="card-note">{onlineMessage}</p>}
+        </section>
       )}
 
       {view.status === "ended" && (
@@ -847,7 +1129,12 @@ export function TcgPanel({
                     <strong>{resultLabel}</strong>
                     <span>
                       {summary.turns}턴 · HP {summary.playerHp}:{summary.opponentHp} ·{" "}
-                      {summary.mode === "vs-ai" ? "AI" : "핫시트"} ·{" "}
+                      {summary.mode === "vs-ai"
+                        ? "AI"
+                        : summary.mode === "online"
+                          ? "온라인"
+                          : "핫시트"}{" "}
+                      ·{" "}
                       {new Date(summary.at).toLocaleString("ko-KR", {
                         month: "short",
                         day: "numeric",
@@ -902,9 +1189,14 @@ export function TcgPanel({
               <div className="tcg-units">
                 {player.board.map((card) => {
                   const canSelect =
-                    !replayActive && isActive && card.ready && view.status === "playing";
+                    !replayActive &&
+                    onlineCanAct &&
+                    isActive &&
+                    card.ready &&
+                    view.status === "playing";
                   const canTarget =
                     !replayActive &&
+                    onlineCanAct &&
                     !isActive &&
                     attacker !== null &&
                     (enemyTaunts.length === 0 || card.keywords.includes("taunt"));
@@ -951,10 +1243,10 @@ export function TcgPanel({
 
       <section className="tcg-hand">
         <h4>
-          핸드 <span className="count">{view.activeHand.length}</span>
+          핸드 <span className="count">{hand.length}</span>
         </h4>
         <div className="tcg-hand-cards">
-          {view.activeHand.map((card, index) => (
+          {hand.map((card, index) => (
             <div key={card.instanceId} className="tcg-hand-card">
               <CardArt
                 root={root}
@@ -972,14 +1264,14 @@ export function TcgPanel({
               <button
                 type="button"
                 className="toolbar-button"
-                disabled={card.cost > activeMana || view.status !== "playing"}
+                disabled={!onlineCanAct || card.cost > activeMana || view.status !== "playing"}
                 onClick={() => dispatch("tcg.playCard", { handIndex: index })}
               >
                 내기
               </button>
             </div>
           ))}
-          {view.activeHand.length === 0 && <span className="tcg-empty">핸드 비어 있음</span>}
+          {hand.length === 0 && <span className="tcg-empty">핸드 비어 있음</span>}
         </div>
       </section>
 
@@ -990,7 +1282,7 @@ export function TcgPanel({
             <button
               type="button"
               className="toolbar-button primary"
-              disabled={replayActive || enemyTaunts.length > 0}
+              disabled={replayActive || !onlineCanAct || enemyTaunts.length > 0}
               title={enemyTaunts.length > 0 ? "도발 유닛을 먼저 공격해야 합니다." : undefined}
               onClick={() => attack("hero")}
             >
@@ -1011,7 +1303,7 @@ export function TcgPanel({
         <button
           type="button"
           className="toolbar-button"
-          disabled={replayActive || view.status !== "playing"}
+          disabled={replayActive || !onlineCanAct || view.status !== "playing"}
           onClick={endTurn}
         >
           턴 종료

@@ -169,3 +169,62 @@ export function saveCustomSfxPreset(name: string, prompt: string): SfxPreset | n
 export function clearCustomSfxPresets(): void {
   writeCustomSfxPresets([]);
 }
+
+export const SFX_PRESET_LIBRARY_FORMAT = "aigm-sfx-presets";
+export const SFX_PRESET_LIBRARY_VERSION = 1;
+
+export interface SfxPresetLibrary {
+  format: typeof SFX_PRESET_LIBRARY_FORMAT;
+  version: number;
+  presets: SfxPreset[];
+}
+
+export function createSfxPresetLibrary(presets: readonly SfxPreset[]): SfxPresetLibrary {
+  return {
+    format: SFX_PRESET_LIBRARY_FORMAT,
+    version: SFX_PRESET_LIBRARY_VERSION,
+    presets: presets
+      .filter((preset) => !preset.builtin)
+      .map((preset) => ({
+        id: preset.id,
+        name: preset.name,
+        prompt: preset.prompt,
+        category: "사용자",
+        builtin: false,
+      }))
+      .slice(0, MAX_CUSTOM),
+  };
+}
+
+export function parseSfxPresetLibrary(raw: unknown): SfxPreset[] | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const data = raw as Record<string, unknown>;
+  if (
+    data["format"] !== SFX_PRESET_LIBRARY_FORMAT ||
+    data["version"] !== SFX_PRESET_LIBRARY_VERSION
+  ) {
+    return null;
+  }
+  if (!Array.isArray(data["presets"])) return null;
+  const presets = data["presets"]
+    .filter(isPreset)
+    .map((preset) => ({
+      id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: preset.name.trim().slice(0, 40),
+      prompt: preset.prompt.trim().slice(0, 200),
+      category: "사용자",
+      builtin: false,
+    }))
+    .filter((preset) => preset.name && preset.prompt)
+    .slice(0, MAX_CUSTOM);
+  return presets.length > 0 ? presets : null;
+}
+
+export function importSfxPresets(presets: readonly SfxPreset[]): void {
+  const existing = loadCustomSfxPresets();
+  const seen = new Set(existing.map((preset) => `${preset.name}\u0000${preset.prompt}`));
+  const additions = presets.filter(
+    (preset) => !seen.has(`${preset.name}\u0000${preset.prompt}`),
+  );
+  writeCustomSfxPresets([...additions, ...existing]);
+}

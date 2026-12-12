@@ -293,6 +293,24 @@ export function saveVnSlot(projectId: string, name: string, save: VnSave): VnSav
   return slot;
 }
 
+export function saveVnSlotWithId(
+  projectId: string,
+  id: string,
+  name: string,
+  savedAt: number,
+  save: VnSave,
+): VnSaveSlot {
+  const slot: VnSaveSlot = {
+    id: id.trim().slice(0, 80) || newVnSlotId(),
+    name: name.trim().slice(0, 60) || "세이브",
+    savedAt,
+    save,
+  };
+  const others = readSlots(projectId).filter((entry) => entry.id !== slot.id);
+  writeSlots(projectId, [slot, ...others]);
+  return slot;
+}
+
 export function loadVnSaveSlot(projectId: string, id: string): VnSave | null {
   return readSlots(projectId).find((slot) => slot.id === id)?.save ?? null;
 }

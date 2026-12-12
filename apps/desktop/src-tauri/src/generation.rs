@@ -681,9 +681,142 @@ async fn fetch_service_json(state: &GenerationState, path: &str) -> Result<Value
         .map_err(|error| format!("invalid generation response: {error}"))
 }
 
+async fn service_json(
+    state: &GenerationState,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Value, String> {
+    let url = format!("{}{}", state.base_url().trim_end_matches('/'), path);
+    let mut request = state.authorize(state.client.request(method, &url));
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("generation service unreachable ({url}): {error}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let text = response.text().await.unwrap_or_default();
+        return Err(format!("generation service returned {status}: {text}"));
+    }
+    response
+        .json()
+        .await
+        .map_err(|error| format!("invalid service response: {error}"))
+}
+
 #[tauri::command]
 pub async fn generation_health(state: State<'_, GenerationState>) -> Result<Value, String> {
     fetch_service_json(&state, "/health").await
+}
+
+#[tauri::command]
+pub async fn vn_cloud_list(
+    state: State<'_, GenerationState>,
+    project_id: String,
+) -> Result<Value, String> {
+    service_json(
+        &state,
+        reqwest::Method::GET,
+        &format!("/api/v1/vn/saves/{project_id}"),
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn vn_cloud_put(
+    state: State<'_, GenerationState>,
+    project_id: String,
+    slot_id: String,
+    name: String,
+    saved_at: i64,
+    save: Value,
+) -> Result<Value, String> {
+    service_json(
+        &state,
+        reqwest::Method::PUT,
+        &format!("/api/v1/vn/saves/{project_id}/{slot_id}"),
+        Some(json!({ "name": name, "savedAt": saved_at, "save": save })),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn vn_cloud_delete(
+    state: State<'_, GenerationState>,
+    project_id: String,
+    slot_id: String,
+) -> Result<Value, String> {
+    service_json(
+        &state,
+        reqwest::Method::DELETE,
+        &format!("/api/v1/vn/saves/{project_id}/{slot_id}"),
+        None,
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn tcg_online_create(
+    state: State<'_, GenerationState>,
+    name: String,
+) -> Result<Value, String> {
+    service_json(
+        &state,
+        reqwest::Method::POST,
+        "/api/v1/tcg/rooms",
+        Some(json!({ "name": name })),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn tcg_online_join(
+    state: State<'_, GenerationState>,
+    room: String,
+    name: String,
+) -> Result<Value, String> {
+    service_json(
+        &state,
+        reqwest::Method::POST,
+        &format!("/api/v1/tcg/rooms/{room}/join"),
+        Some(json!({ "name": name })),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn tcg_online_send(
+    state: State<'_, GenerationState>,
+    room: String,
+    player: String,
+    event: Value,
+) -> Result<Value, String> {
+    service_json(
+        &state,
+        reqwest::Method::POST,
+        &format!("/api/v1/tcg/rooms/{room}/events"),
+        Some(json!({ "player": player, "event": event })),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn tcg_online_poll(
+    state: State<'_, GenerationState>,
+    room: String,
+    since: u64,
+) -> Result<Value, String> {
+    service_json(
+        &state,
+        reqwest::Method::GET,
+        &format!("/api/v1/tcg/rooms/{room}/events?since={since}"),
+        None,
+    )
+    .await
 }
 
 #[tauri::command]

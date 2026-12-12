@@ -42,6 +42,12 @@ function boardView(
     .filter((card): card is TcgCardView => card !== null);
 }
 
+export function selectTcgHand(world: WorldState, playerId: string): TcgCardView[] {
+  const { definitions, match } = getTcgResource(world);
+  const player = match.players[playerId];
+  return player ? boardView(player.hand, definitions) : [];
+}
+
 export function selectTcgView(world: WorldState): TcgView {
   const { definitions, match } = getTcgResource(world);
 

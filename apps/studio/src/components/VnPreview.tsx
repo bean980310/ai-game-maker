@@ -6,6 +6,7 @@ import {
   listVnSaveSlots,
   loadVnSaveSlot,
   saveVnSlot,
+  saveVnSlotWithId,
   selectVnView,
   snapshotVnSaveFromWorld,
   type VnSaveSlot,
@@ -13,6 +14,7 @@ import {
 } from "@aigm/kit-vn";
 import { confirmAction } from "../lib/dialogs";
 import { exportVnSave, importVnSave } from "../lib/saveSharing";
+import { cloudListSaves, cloudPutSave } from "../lib/vnCloud";
 import type { Project } from "@aigm/schema";
 import { VnAudio, VnStage } from "@aigm/runtime-web";
 import { isTauri } from "@tauri-apps/api/core";
@@ -309,6 +311,30 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     }
   };
 
+  const uploadCloud = async () => {
+    try {
+      for (const slot of slots) {
+        await cloudPutSave(project.meta.id, slot.id, slot.name, slot.savedAt, slot.save);
+      }
+      setSaveMessage(`${slots.length}개 슬롯을 클라우드에 업로드했습니다.`);
+    } catch (error) {
+      setSaveMessage(errorMessage(error));
+    }
+  };
+
+  const downloadCloud = async () => {
+    try {
+      const remote = await cloudListSaves(project.meta.id);
+      for (const slot of remote) {
+        saveVnSlotWithId(project.meta.id, slot.id, slot.name, slot.savedAt, slot.save);
+      }
+      refreshSlots();
+      setSaveMessage(`${remote.length}개 슬롯을 클라우드에서 가져왔습니다.`);
+    } catch (error) {
+      setSaveMessage(errorMessage(error));
+    }
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = viewRef.current;
     if (!current) return;
@@ -440,6 +466,16 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
               </button>
               <button type="button" className="ghost-button" onClick={() => void importSlot()}>
                 가져오기
+              </button>
+              <button type="button" className="ghost-button" onClick={() => void uploadCloud()}>
+                클라우드 업로드
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => void downloadCloud()}
+              >
+                클라우드 가져오기
               </button>
             </div>
             {slots.length === 0 ? (
