@@ -49,6 +49,7 @@ from .script import (
     build_messages,
     build_mock_patch,
 )
+from .sfx import sfx_config, synthesize_sfx
 from .tts import synthesize, tts_config
 
 SERVICE_NAME = "aigm-gen"
@@ -247,6 +248,12 @@ def capabilities() -> CapabilitiesResponse:
                 detail="deterministic placeholder SFX burst (S20)",
             ),
             Capability(
+                id="sfx.http",
+                kind="sfx",
+                available=sfx_config() is not None,
+                detail="HTTP /audio/sfx provider (AIGM_SFX_URL / AIGM_SFX_MODEL)",
+            ),
+            Capability(
                 id="script.mock",
                 kind="script",
                 available=True,
@@ -321,7 +328,24 @@ def generate_music_endpoint(payload: MusicRequest) -> GeneratedAssetResponse:
 
 
 @app.post("/api/v1/generate/sfx", response_model=GeneratedAssetResponse)
-def generate_sfx_endpoint(payload: SfxRequest) -> GeneratedAssetResponse:
+async def generate_sfx_endpoint(payload: SfxRequest) -> GeneratedAssetResponse:
+    seed = payload.seed if payload.seed is not None else prompt_seed(payload.prompt)
+    config = sfx_config()
+    if config is not None:
+        try:
+            data = await synthesize_sfx(config, payload.prompt, payload.seconds, seed)
+        except RuntimeError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        return _encode(
+            "sfx",
+            AUDIO_MIME,
+            data,
+            config.model,
+            payload.prompt,
+            seed,
+            provider="http",
+        )
+
     data, seed = generate_sfx(payload.prompt, seconds=payload.seconds, seed=payload.seed)
     return _encode("sfx", AUDIO_MIME, data, MOCK_SFX_MODEL, payload.prompt, seed)
 

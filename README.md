@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 21 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 22 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -615,6 +615,23 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 37 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 26 · rust 46 (+3 integration) · e2e 23
 
+## Production Beta · Sprint 22 (사이드보드 & 슬롯)
+
+- **TCG 사이드보드**: `settings.kits.tcg.sideboard`(최대 15장)를 추가했습니다.
+  덱 편집기에서 카드를 사이드보드에 추가/제거하고 `덱으로`/`SB` 버튼으로 교환합니다.
+  덱+사이드보드 합계 4장 제한과 알 수 없는 카드를 검사하며, 덱 코드에도
+  사이드보드가 포함됩니다.
+- **VN 다중 세이브 슬롯**: 프로젝트별로 최대 20개의 이름 있는 세이브 슬롯을
+  `localStorage`에 저장합니다. 스튜디오 프리뷰의 `세이브 슬롯` 패널에서 저장/불러오기/
+  삭제가 가능하고, 기존 단일 세이브는 `이전 세이브` 슬롯으로 자동 마이그레이션됩니다.
+  익스포트 플레이어도 슬롯 선택/저장/불러오기/삭제를 지원합니다.
+- **SFX 실백엔드 어댑터**: `AIGM_SFX_URL`/`AIGM_SFX_MODEL`/`AIGM_SFX_API_KEY`
+  (또는 `generation.json`의 `sfx` 섹션)로 HTTP `/audio/sfx` provider를 연결합니다.
+  설정이 없으면 기존 mock SFX가 사용되며, `/api/v1/capabilities`가 `sfx.http`를
+  보고합니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 18 · kit-tcg 38 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 28 · rust 46 (+3 integration) · e2e 24
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -645,7 +662,7 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
 
 ### 한계
 - 주문은 대상 지정 없이 영웅 피해/회복/드로우만 지원합니다.
-- 사이드보드와 매치 내보내기/공유는 아직 없습니다.
+- 매치 내보내기/공유와 온라인 대전은 아직 없습니다.
 
 ## 비주얼 노벨 완성 (Production Beta)
 
@@ -666,7 +683,7 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
   동작합니다. Playwright의 production CSP 테스트로 검증합니다.
 
 ### 한계
-- 세이브는 단일 슬롯(`localStorage`)이며, 세이브 목록/이름 지정은 없습니다.
+- 세이브 슬롯은 최대 20개이며 `localStorage`에만 저장됩니다(클라우드 동기화 없음).
 - 텍스트 속도는 프로젝트 설정으로 저장되며, 라인별 속도 오버라이드는 없습니다.
 
 ## AI 서비스 사용자 지정 (S10)
@@ -1041,6 +1058,13 @@ Production Beta Sprint 21:
 - [x] SFX/BGM ducking (`settings.audio.duck`, 보이스·SFX 재생 중 BGM 감쇠)
 - [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 16 · kit-tcg 37 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 26 · rust 46 (+3 integration) · e2e 23
 
+Production Beta Sprint 22:
+
+- [x] TCG 사이드보드 (최대 15장, 덱 교환, 합계 4장 검사, 덱 코드 포함)
+- [x] VN 다중 세이브 슬롯 (이름/최대 20개, 기존 세이브 마이그레이션, 플레이어 지원)
+- [x] SFX HTTP 실백엔드 어댑터 (`AIGM_SFX_URL` / `AIGM_SFX_MODEL`)
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 18 · kit-tcg 38 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 28 · rust 46 (+3 integration) · e2e 24
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -1052,4 +1076,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 22 — TCG 사이드보드, VN 다중 세이브 슬롯, SFX 실백엔드 어댑터.
+- 다음: Sprint 23 — TCG 매치 공유, VN 세이브 가져오기/내보내기, SFX 프리셋 확장.

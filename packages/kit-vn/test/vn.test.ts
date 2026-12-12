@@ -1,13 +1,18 @@
 import { ProjectSchema, type Project } from "@aigm/schema";
 import { verifyReplay } from "@aigm/engine";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createVnRuntime,
+  deleteVnSaveSlot,
   getVnResource,
   lintVnProject,
+  listVnSaveSlots,
+  loadVnSaveSlot,
   normalizeVnSave,
+  saveVnSlot,
   selectVnView,
   snapshotVnSaveFromWorld,
+  vnSaveKey,
   type VnView,
 } from "../src";
 import { createDemoProject } from "@aigm/project";
@@ -233,6 +238,52 @@ describe("kit-vn runtime", () => {
     const view = selectVnView(runtime.kernel.state);
     expect(view.status).toBe("ended");
     expect(view.error).toMatch(/flow "does-not-exist" not found/);
+  });
+});
+
+describe("VN save slots", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubStorage(): Map<string, string> {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      clear: () => store.clear(),
+      key: (index: number) => [...store.keys()][index] ?? null,
+      get length() {
+        return store.size;
+      },
+    });
+    return store;
+  }
+
+  it("saves, lists, loads and deletes slots", () => {
+    stubStorage();
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const slot = saveVnSlot("p1", "첫 세이브", save);
+    expect(listVnSaveSlots("p1")).toHaveLength(1);
+    expect(loadVnSaveSlot("p1", slot.id)?.state.nodeId).toBe(save.state.nodeId);
+    deleteVnSaveSlot("p1", slot.id);
+    expect(listVnSaveSlots("p1")).toHaveLength(0);
+  });
+
+  it("migrates the legacy single save into a slot", () => {
+    const store = stubStorage();
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    store.set(vnSaveKey("p1"), JSON.stringify(save));
+    const slots = listVnSaveSlots("p1");
+    expect(slots).toHaveLength(1);
+    expect(slots[0]?.name).toBe("이전 세이브");
   });
 });
 

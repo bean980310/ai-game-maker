@@ -10,6 +10,7 @@ from app.comfyui import (
     comfy_config,
     generate_image,
 )
+from app.sfx import SfxConfig, sfx_config, synthesize_sfx
 from app.tts import TtsConfig, synthesize, tts_config
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
@@ -106,6 +107,35 @@ def test_tts_round_trip_with_mock_transport() -> None:
     assert data.startswith(b"RIFF")
     assert seen["payload"]["input"] == "hello"
     assert seen["payload"]["voice"] == "alloy"
+
+
+def test_sfx_round_trip_with_mock_transport() -> None:
+    config = SfxConfig(url="http://fake", model="sfx-test")
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/audio/sfx"
+        seen["payload"] = json.loads(request.content)
+        return httpx.Response(200, content=b"RIFF....WAVE")
+
+    async def run() -> bytes:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await synthesize_sfx(config, "click", 0.4, 9, client=client)
+
+    data = asyncio.run(run())
+    assert data.startswith(b"RIFF")
+    assert seen["payload"]["prompt"] == "click"
+    assert seen["payload"]["seed"] == 9
+
+
+def test_sfx_config_detection(monkeypatch) -> None:
+    for key in ("AIGM_SFX_URL", "AIGM_SFX_MODEL", "AIGM_SFX_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    assert sfx_config() is None
+    monkeypatch.setenv("AIGM_SFX_URL", "http://sfx")
+    monkeypatch.setenv("AIGM_SFX_MODEL", "sfx-test")
+    config = sfx_config()
+    assert config is not None and config.model == "sfx-test"
 
 
 def test_config_detection(monkeypatch, tmp_path: Path) -> None:

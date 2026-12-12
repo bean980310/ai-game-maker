@@ -113,6 +113,21 @@ test.describe("TCG card editor", () => {
   });
 });
 
+test.describe("TCG sideboard", () => {
+  test("adds a card to the sideboard and moves it back", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "킷 데모", exact: true }).click();
+    await page.getByRole("button", { name: /덱 편집/ }).click();
+
+    const sideboard = page.locator(".sideboard-editor");
+    await expect(sideboard).toContainText("사이드보드");
+    await sideboard.getByRole("button", { name: "추가", exact: true }).click();
+    await expect(sideboard.locator(".sideboard-list li")).toHaveCount(1);
+    await sideboard.getByRole("button", { name: "덱으로", exact: true }).click();
+    await expect(sideboard.locator(".sideboard-list li")).toHaveCount(0);
+  });
+});
+
 test.describe("TCG match history", () => {
   test("shows an empty match history", async ({ page }) => {
     await page.goto("/");
@@ -363,21 +378,28 @@ test.describe("VN story tools", () => {
     await expect(slider).toHaveValue("80");
   });
 
-  test("saves and loads VN progress", async ({ page }) => {
+  test("saves and loads named slots", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: "프리뷰", exact: true }).click();
     await expect(page.locator(".vn-canvas")).toBeVisible({ timeout: 15000 });
 
+    await page.getByRole("button", { name: /세이브 슬롯/ }).click();
+    await page.getByPlaceholder("세이브 이름").fill("E2E 세이브");
+    await page
+      .locator(".vn-save-slots")
+      .getByRole("button", { name: "저장", exact: true })
+      .click();
+    await expect(page.locator(".vn-save-slots")).toContainText("E2E 세이브");
+
     const node = page.locator(".vn-meta code").nth(1);
     const firstNode = await node.textContent();
-    const controls = page.locator(".vn-controls");
-    await controls.getByRole("button", { name: "저장", exact: true }).click();
-    await expect(page.locator(".vn-save-message")).toContainText("저장됨");
-
     await page.getByRole("button", { name: /다음/ }).click();
     await expect(node).not.toHaveText(firstNode ?? "");
 
-    await controls.getByRole("button", { name: "불러오기", exact: true }).click();
+    await page
+      .locator(".vn-save-slots")
+      .getByRole("button", { name: "불러오기", exact: true })
+      .click();
     await expect(node).toHaveText(firstNode ?? "");
   });
 });

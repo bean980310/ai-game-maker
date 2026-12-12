@@ -292,6 +292,55 @@ export function validateDeck(
   return { ok: errors.length === 0, errors, warnings, min, max, maxCopies };
 }
 
+export const SIDEBOARD_MAX = 15;
+
+export interface SideboardValidation {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  max: number;
+  maxCopies: number;
+}
+
+/** Validates a sideboard, including the combined copy limit with the deck. */
+export function validateSideboard(
+  definitions: Record<string, CardDefinition>,
+  sideboard: readonly string[],
+  options: { max?: number; maxCopies?: number; deck?: readonly string[] } = {},
+): SideboardValidation {
+  const max = options.max ?? SIDEBOARD_MAX;
+  const maxCopies = options.maxCopies ?? 4;
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (sideboard.length > max) {
+    errors.push(`사이드보드는 최대 ${max}장까지 가능합니다.`);
+  }
+
+  const deckCounts = new Map<string, number>();
+  for (const id of options.deck ?? []) {
+    deckCounts.set(id, (deckCounts.get(id) ?? 0) + 1);
+  }
+  const sideCounts = new Map<string, number>();
+  for (const id of sideboard) {
+    if (!definitions[id]) {
+      errors.push(`알 수 없는 카드: ${id}`);
+      continue;
+    }
+    sideCounts.set(id, (sideCounts.get(id) ?? 0) + 1);
+  }
+  for (const [id, count] of sideCounts) {
+    const total = count + (deckCounts.get(id) ?? 0);
+    if (total > maxCopies) {
+      errors.push(
+        `${definitions[id]?.name ?? id}은(는) 덱+사이드보드 합계 최대 ${maxCopies}장입니다.`,
+      );
+    }
+  }
+
+  return { ok: errors.length === 0, errors, warnings, max, maxCopies };
+}
+
 declare const btoa: (value: string) => string;
 declare const atob: (value: string) => string;
 
@@ -301,13 +350,19 @@ export interface DeckCodePayload {
   v: 1;
   name?: string;
   cards: string[];
+  sideboard?: string[];
 }
 
-export function encodeDeckCode(deck: readonly string[], name?: string): string {
+export function encodeDeckCode(
+  deck: readonly string[],
+  name?: string,
+  sideboard: readonly string[] = [],
+): string {
   const payload: DeckCodePayload = {
     v: 1,
     ...(name?.trim() ? { name: name.trim().slice(0, 60) } : {}),
     cards: [...deck],
+    ...(sideboard.length > 0 ? { sideboard: [...sideboard] } : {}),
   };
   const base64 = btoa(encodeURIComponent(JSON.stringify(payload)))
     .replace(/\+/g, "-")
@@ -342,11 +397,19 @@ export function decodeDeckCode(code: string): DeckCodePayload {
     .filter(Boolean)
     .slice(0, 60);
   if (cards.length === 0) throw new Error("덱 코드에 카드가 없습니다.");
+  const sideboard = Array.isArray(data["sideboard"])
+    ? data["sideboard"]
+        .filter((card): card is string => typeof card === "string")
+        .map((card) => card.trim())
+        .filter(Boolean)
+        .slice(0, 60)
+    : [];
   return {
     v: 1,
     ...(typeof data["name"] === "string" && data["name"].trim()
       ? { name: data["name"].trim().slice(0, 60) }
       : {}),
     cards,
+    ...(sideboard.length > 0 ? { sideboard } : {}),
   };
 }

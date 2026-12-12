@@ -2,12 +2,16 @@ import type { GameCommand } from "@aigm/engine";
 import { fetchAssetPreview } from "../lib/jobs";
 import {
   createVnRuntime,
-  normalizeVnSave,
+  deleteVnSaveSlot,
+  listVnSaveSlots,
+  loadVnSaveSlot,
+  saveVnSlot,
   selectVnView,
   snapshotVnSaveFromWorld,
-  vnSaveKey,
+  type VnSaveSlot,
   type VnView,
 } from "@aigm/kit-vn";
+import { confirmAction } from "../lib/dialogs";
 import type { Project } from "@aigm/schema";
 import { VnAudio, VnStage } from "@aigm/runtime-web";
 import { isTauri } from "@tauri-apps/api/core";
@@ -49,6 +53,9 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const [stageError, setStageError] = useState<string | null>(null);
   const [auto, setAuto] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [showSlots, setShowSlots] = useState(false);
+  const [slotName, setSlotName] = useState("");
+  const [slots, setSlots] = useState<VnSaveSlot[]>(() => listVnSaveSlots(project.meta.id));
   const autoRef = useRef(auto);
 
   useEffect(() => {
@@ -245,35 +252,39 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     };
   }, [runToken, publish, audio]);
 
-  const saveGame = () => {
+  const refreshSlots = () => {
+    setSlots(listVnSaveSlots(project.meta.id));
+  };
+
+  const saveSlot = () => {
     const kernel = kernelRef.current;
     if (!kernel) return;
     try {
       const save = snapshotVnSaveFromWorld(kernel.state);
-      localStorage.setItem(vnSaveKey(project.meta.id), JSON.stringify(save));
-      setSaveMessage(`저장됨 · ${new Date(save.savedAt).toLocaleTimeString("ko-KR")}`);
+      const slot = saveVnSlot(project.meta.id, slotName, save);
+      setSlotName("");
+      refreshSlots();
+      setSaveMessage(`저장됨 · ${slot.name}`);
     } catch (error) {
       setSaveMessage(errorMessage(error));
     }
   };
 
-  const loadGame = () => {
-    try {
-      const raw = localStorage.getItem(vnSaveKey(project.meta.id));
-      if (!raw) {
-        setSaveMessage("저장된 세이브가 없습니다.");
-        return;
-      }
-      const save = normalizeVnSave(JSON.parse(raw));
-      if (!save) {
-        setSaveMessage("세이브 데이터를 읽을 수 없습니다.");
-        return;
-      }
-      dispatch({ type: "vn.load", payload: save });
-      setSaveMessage(`불러옴 · ${new Date(save.savedAt).toLocaleTimeString("ko-KR")}`);
-    } catch (error) {
-      setSaveMessage(errorMessage(error));
+  const loadSlot = (slot: VnSaveSlot) => {
+    const save = loadVnSaveSlot(project.meta.id, slot.id);
+    if (!save) {
+      setSaveMessage("세이브 데이터를 읽을 수 없습니다.");
+      return;
     }
+    dispatch({ type: "vn.load", payload: save });
+    setSaveMessage(`불러옴 · ${slot.name}`);
+  };
+
+  const deleteSlot = async (slot: VnSaveSlot) => {
+    if (!(await confirmAction(`"${slot.name}" 세이브를 삭제할까요?`))) return;
+    deleteVnSaveSlot(project.meta.id, slot.id);
+    refreshSlots();
+    setSaveMessage("세이브를 삭제했습니다.");
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -384,13 +395,66 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
           >
             다시 시작
           </button>
-          <button type="button" className="vn-button" onClick={saveGame}>
-            저장
-          </button>
-          <button type="button" className="vn-button" onClick={loadGame}>
-            불러오기
+          <button
+            type="button"
+            className={`vn-button${showSlots ? " active" : ""}`}
+            aria-pressed={showSlots}
+            onClick={() => setShowSlots((open) => !open)}
+          >
+            세이브 슬롯 ({slots.length})
           </button>
         </div>
+        {showSlots && (
+          <div className="vn-save-slots">
+            <div className="campaign-add">
+              <input
+                className="text-input"
+                placeholder="세이브 이름"
+                value={slotName}
+                onChange={(event) => setSlotName(event.target.value)}
+              />
+              <button type="button" className="toolbar-button" onClick={saveSlot}>
+                저장
+              </button>
+            </div>
+            {slots.length === 0 ? (
+              <p className="card-note">저장된 슬롯이 없습니다.</p>
+            ) : (
+              <ul className="manifest-list">
+                {slots.map((slot) => (
+                  <li key={slot.id}>
+                    <strong>{slot.name}</strong>
+                    <span>
+                      {new Date(slot.savedAt).toLocaleString("ko-KR", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}{" "}
+                      · {slot.save.state.nodeId ?? "—"}
+                    </span>
+                    <div className="manifest-actions">
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => loadSlot(slot)}
+                      >
+                        불러오기
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => void deleteSlot(slot)}
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {saveMessage && <p className="vn-save-message">{saveMessage}</p>}
 
         <div className="vn-volume">

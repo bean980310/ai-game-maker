@@ -10,6 +10,7 @@ import {
   readDeckPreset,
   readTcgMatch,
   validateDeck,
+  validateSideboard,
   createTcgRuntime,
   getTcgResource,
   selectTcgView,
@@ -61,6 +62,7 @@ export function TcgPanel({
   const [attacker, setAttacker] = useState<string | null>(null);
   const [autoOpponent, setAutoOpponent] = useState(true);
   const [showDeck, setShowDeck] = useState(false);
+  const [sideboardPick, setSideboardPick] = useState("");
   const [showCards, setShowCards] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
   const [showMatches, setShowMatches] = useState(false);
@@ -112,11 +114,16 @@ export function TcgPanel({
     definitionsRef.current = definitions;
   }, [definitions]);
 
+  const sideboard = project.settings.kits.tcg.sideboard;
   const deckStats = useMemo(() => analyzeDeck(definitions, deck), [definitions, deck]);
   const deckValidation = useMemo(() => validateDeck(definitions, deck), [definitions, deck]);
+  const sideboardValidation = useMemo(
+    () => validateSideboard(definitions, sideboard, { deck }),
+    [definitions, sideboard, deck],
+  );
   const deckCode = useMemo(
-    () => encodeDeckCode(deck, project.meta.name),
-    [deck, project.meta.name],
+    () => encodeDeckCode(deck, project.meta.name, sideboard),
+    [deck, project.meta.name, sideboard],
   );
   const curveMax = Math.max(1, ...Object.values(deckStats.manaCurve));
 
@@ -311,6 +318,48 @@ export function TcgPanel({
     }, `tcg:${entity.id}:delete`);
   };
 
+  const addSideboard = () => {
+    const id = sideboardPick || Object.keys(definitions)[0];
+    if (!id) return;
+    onUpdate((draft) => {
+      draft.settings.kits.tcg.sideboard = [...draft.settings.kits.tcg.sideboard, id];
+    }, "tcg:sideboard:add");
+  };
+
+  const removeSideboard = (index: number) => {
+    onUpdate((draft) => {
+      const next = [...draft.settings.kits.tcg.sideboard];
+      next.splice(index, 1);
+      draft.settings.kits.tcg.sideboard = next;
+    }, "tcg:sideboard:remove");
+  };
+
+  const moveToDeck = (id: string) => {
+    onUpdate((draft) => {
+      const side = [...draft.settings.kits.tcg.sideboard];
+      const index = side.indexOf(id);
+      if (index < 0) return;
+      side.splice(index, 1);
+      draft.settings.kits.tcg.sideboard = side;
+      if (draft.settings.kits.tcg.playerDeck.length < 30) {
+        draft.settings.kits.tcg.playerDeck = [...draft.settings.kits.tcg.playerDeck, id];
+      }
+    }, "tcg:sideboard:to-deck");
+  };
+
+  const moveToSideboard = (id: string) => {
+    onUpdate((draft) => {
+      const nextDeck = [...draft.settings.kits.tcg.playerDeck];
+      const index = nextDeck.lastIndexOf(id);
+      if (index < 0 || nextDeck.length <= 1) return;
+      nextDeck.splice(index, 1);
+      draft.settings.kits.tcg.playerDeck = nextDeck;
+      if (draft.settings.kits.tcg.sideboard.length < 15) {
+        draft.settings.kits.tcg.sideboard = [...draft.settings.kits.tcg.sideboard, id];
+      }
+    }, "tcg:sideboard:from-deck");
+  };
+
   const deleteMatch = async (entity: (typeof project.entities)[number]) => {
     if (!(await confirmAction(`"${entity.name}" 매치 기록을 삭제할까요?`))) return;
     onUpdate((draft) => {
@@ -475,15 +524,19 @@ export function TcgPanel({
         setDeckCodeMessage("덱 코드에 유효한 카드가 없습니다.");
         return;
       }
+      const validSideboard = (payload.sideboard ?? []).filter(
+        (id) => definitionsRef.current[id] !== undefined,
+      );
       onUpdate((draft) => {
         draft.settings.kits.tcg.playerDeck = valid;
+        draft.settings.kits.tcg.sideboard = validSideboard;
       }, "tcg:deck:code");
       setDeckCodeMessage(
         `${valid.length}장을 적용했습니다.${
           valid.length !== payload.cards.length
             ? ` (알 수 없는 카드 ${payload.cards.length - valid.length}장 제외)`
             : ""
-        }`,
+        }${validSideboard.length > 0 ? ` · 사이드보드 ${validSideboard.length}장` : ""}`,
       );
       setDeckCodeInput("");
     } catch (error) {
@@ -1075,6 +1128,9 @@ export function TcgPanel({
               </strong>{" "}
               avg atk/hp
             </span>
+            <span>
+              <strong>{sideboard.length}</strong> sideboard
+            </span>
           </div>
           <div className="mana-curve" aria-label="마나 커브">
             {["0", "1", "2", "3", "4", "5", "6", "7+"].map((key) => {
@@ -1136,10 +1192,81 @@ export function TcgPanel({
                     >
                       +
                     </button>
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      title="사이드보드로 1장 이동"
+                      disabled={count === 0}
+                      onClick={() => moveToSideboard(definition.id)}
+                    >
+                      SB
+                    </button>
                   </div>
                 </div>
               );
             })}
+          </div>
+
+          <div className="sideboard-editor">
+            <div className="deck-editor-head">
+              <h4>
+                사이드보드 <span className="count">{sideboard.length}/15</span>
+              </h4>
+              <div className="campaign-add">
+                <select
+                  className="select-input"
+                  aria-label="사이드보드 카드"
+                  value={sideboardPick || Object.keys(definitions)[0] || ""}
+                  onChange={(event) => setSideboardPick(event.target.value)}
+                >
+                  {Object.values(definitions).map((definition) => (
+                    <option key={definition.id} value={definition.id}>
+                      {definition.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="toolbar-button"
+                  disabled={sideboard.length >= 15}
+                  onClick={addSideboard}
+                >
+                  추가
+                </button>
+              </div>
+            </div>
+            {sideboardValidation.errors.length > 0 && (
+              <p className="generation-error">{sideboardValidation.errors.join(" · ")}</p>
+            )}
+            {sideboard.length === 0 ? (
+              <p className="card-note">
+                사이드보드는 매치 사이에 덱과 교환할 카드입니다(최대 15장).
+              </p>
+            ) : (
+              <ul className="sideboard-list">
+                {sideboard.map((id, index) => (
+                  <li key={`${id}:${index}`}>
+                    <strong>{definitions[id]?.name ?? id}</strong>
+                    <div className="manifest-actions">
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => moveToDeck(id)}
+                      >
+                        덱으로
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => removeSideboard(index)}
+                      >
+                        제거
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <div className="deck-presets">
             <div className="deck-editor-head">

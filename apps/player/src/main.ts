@@ -1,10 +1,12 @@
 import type { GameCommand } from "@aigm/engine";
 import {
   createVnRuntime,
-  normalizeVnSave,
+  deleteVnSaveSlot,
+  listVnSaveSlots,
+  loadVnSaveSlot,
+  saveVnSlot,
   selectVnView,
   snapshotVnSaveFromWorld,
-  vnSaveKey,
 } from "@aigm/kit-vn";
 import { VnAudio, VnStage } from "@aigm/runtime-web";
 import { ProjectSchema } from "@aigm/schema";
@@ -136,14 +138,34 @@ async function main(): Promise<void> {
     backlogPanel.hidden = !backlogPanel.hidden;
   });
 
+  const saveSlotSelect = document.getElementById("save-slot") as HTMLSelectElement | null;
   const saveButton = document.getElementById("save-toggle");
   const loadButton = document.getElementById("load-toggle");
-  const saveKey = vnSaveKey(project.meta.id);
+  const deleteButton = document.getElementById("delete-save");
+
+  const refreshSlots = (selectedId?: string) => {
+    if (!saveSlotSelect) return;
+    const slots = listVnSaveSlots(project.meta.id);
+    saveSlotSelect.replaceChildren(
+      ...slots.map((slot) => {
+        const option = document.createElement("option");
+        option.value = slot.id;
+        option.textContent = `${slot.name} · ${new Date(slot.savedAt).toLocaleString("ko-KR")}`;
+        return option;
+      }),
+    );
+    if (selectedId) saveSlotSelect.value = selectedId;
+    else if (slots[0]) saveSlotSelect.value = slots[0].id;
+  };
+  refreshSlots();
 
   const saveGame = () => {
     try {
+      const name = window.prompt("세이브 이름", `세이브 ${new Date().toLocaleString("ko-KR")}`);
+      if (name === null) return;
       const save = snapshotVnSaveFromWorld(kernel.state);
-      localStorage.setItem(saveKey, JSON.stringify(save));
+      const slot = saveVnSlot(project.meta.id, name, save);
+      refreshSlots(slot.id);
       if (saveButton) {
         saveButton.textContent = "저장됨";
         window.setTimeout(() => {
@@ -156,19 +178,24 @@ async function main(): Promise<void> {
   };
 
   const loadGame = () => {
-    try {
-      const raw = localStorage.getItem(saveKey);
-      if (!raw) return;
-      const save = normalizeVnSave(JSON.parse(raw));
-      if (!save) return;
-      dispatch({ type: "vn.load", payload: save });
-    } catch {
-      // Ignore malformed saves; the current game continues.
-    }
+    const id = saveSlotSelect?.value;
+    if (!id) return;
+    const save = loadVnSaveSlot(project.meta.id, id);
+    if (!save) return;
+    dispatch({ type: "vn.load", payload: save });
+  };
+
+  const deleteGame = () => {
+    const id = saveSlotSelect?.value;
+    if (!id) return;
+    if (!window.confirm("선택한 세이브를 삭제할까요?")) return;
+    deleteVnSaveSlot(project.meta.id, id);
+    refreshSlots();
   };
 
   saveButton?.addEventListener("click", saveGame);
   loadButton?.addEventListener("click", loadGame);
+  deleteButton?.addEventListener("click", deleteGame);
 
   stage = await VnStage.create(host, {
     onAdvance: () => dispatch({ type: "vn.advance" }),

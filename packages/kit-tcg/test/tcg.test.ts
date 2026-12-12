@@ -12,6 +12,7 @@ import {
   decodeDeckCode,
   encodeDeckCode,
   validateDeck,
+  validateSideboard,
   createDeckPresetDocument,
   uniqueDeckPresetName,
   parseDeckPresetBundle,
@@ -560,12 +561,29 @@ describe("deck legality and codes", () => {
     expect(unknown.errors.join(" ")).toContain("알 수 없는 카드");
   });
 
-  it("round-trips deck codes", () => {
-    const code = encodeDeckCode(STARTER_DECK, "기본 덱");
+  it("round-trips deck codes with a sideboard", () => {
+    const code = encodeDeckCode(STARTER_DECK, "기본 덱", ["titan"]);
     const decoded = decodeDeckCode(code);
     expect(decoded.name).toBe("기본 덱");
     expect(decoded.cards).toEqual(STARTER_DECK);
+    expect(decoded.sideboard).toEqual(["titan"]);
     expect(() => decodeDeckCode("nope")).toThrow(/덱 코드/);
+  });
+
+  it("validates sideboard size and combined copy limits", () => {
+    expect(validateSideboard(STARTER_CARDS, ["titan"]).ok).toBe(true);
+    expect(validateSideboard(STARTER_CARDS, ["missing"]).errors.join(" ")).toContain(
+      "알 수 없는 카드",
+    );
+    const tooMany = validateSideboard(
+      STARTER_CARDS,
+      Array.from({ length: 16 }, () => "titan"),
+    );
+    expect(tooMany.errors.join(" ")).toContain("최대 15장");
+    const combined = validateSideboard(STARTER_CARDS, ["titan"], {
+      deck: ["titan", "titan", "titan", "titan"],
+    });
+    expect(combined.errors.join(" ")).toContain("합계 최대 4장");
   });
 });
 

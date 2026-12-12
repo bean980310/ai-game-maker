@@ -146,3 +146,126 @@ export function snapshotVnSaveFromWorld(world: WorldState, now = Date.now()): Vn
       : null;
   return snapshotVnSave(state ?? emptyState(), now);
 }
+
+export interface VnSaveSlot {
+  id: string;
+  name: string;
+  savedAt: number;
+  save: VnSave;
+}
+
+const SLOTS_KEY_PREFIX = "aigm.vn.saves.v1:";
+const MAX_SLOTS = 20;
+
+interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function getStorage(): StorageLike | null {
+  return (globalThis as { localStorage?: StorageLike }).localStorage ?? null;
+}
+
+export function vnSlotsKey(projectId: string): string {
+  return `${SLOTS_KEY_PREFIX}${projectId}`;
+}
+
+export function newVnSlotId(): string {
+  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  const random = cryptoApi?.randomUUID
+    ? cryptoApi.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return `save-${random}`;
+}
+
+function writeSlots(projectId: string, slots: readonly VnSaveSlot[]): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(vnSlotsKey(projectId), JSON.stringify(slots.slice(0, MAX_SLOTS)));
+  } catch {
+    // Ignore quota/private mode.
+  }
+}
+
+function readSlots(projectId: string): VnSaveSlot[] {
+  const storage = getStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(vnSlotsKey(projectId));
+    if (!raw) return migrateLegacySlot(projectId);
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .flatMap((entry): VnSaveSlot[] => {
+        if (!isRecord(entry)) return [];
+        const save = normalizeVnSave(entry["save"]);
+        if (!save) return [];
+        const id =
+          typeof entry["id"] === "string" && entry["id"].trim()
+            ? entry["id"].trim().slice(0, 80)
+            : newVnSlotId();
+        const name =
+          typeof entry["name"] === "string" && entry["name"].trim()
+            ? entry["name"].trim().slice(0, 60)
+            : "세이브";
+        const savedAt =
+          typeof entry["savedAt"] === "number" && Number.isFinite(entry["savedAt"])
+            ? entry["savedAt"]
+            : save.savedAt;
+        return [{ id, name, savedAt, save }];
+      })
+      .sort((left, right) => right.savedAt - left.savedAt)
+      .slice(0, MAX_SLOTS);
+  } catch {
+    return [];
+  }
+}
+
+function migrateLegacySlot(projectId: string): VnSaveSlot[] {
+  const storage = getStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(vnSaveKey(projectId));
+    if (!raw) return [];
+    const save = normalizeVnSave(JSON.parse(raw));
+    if (!save) return [];
+    const slot: VnSaveSlot = {
+      id: newVnSlotId(),
+      name: "이전 세이브",
+      savedAt: save.savedAt,
+      save,
+    };
+    writeSlots(projectId, [slot]);
+    return [slot];
+  } catch {
+    return [];
+  }
+}
+
+export function listVnSaveSlots(projectId: string): VnSaveSlot[] {
+  return readSlots(projectId);
+}
+
+export function saveVnSlot(projectId: string, name: string, save: VnSave): VnSaveSlot {
+  const trimmed = name.trim().slice(0, 60);
+  const slot: VnSaveSlot = {
+    id: newVnSlotId(),
+    name: trimmed || `세이브 ${new Date(save.savedAt).toLocaleString("ko-KR")}`,
+    savedAt: save.savedAt,
+    save,
+  };
+  writeSlots(projectId, [slot, ...readSlots(projectId)]);
+  return slot;
+}
+
+export function loadVnSaveSlot(projectId: string, id: string): VnSave | null {
+  return readSlots(projectId).find((slot) => slot.id === id)?.save ?? null;
+}
+
+export function deleteVnSaveSlot(projectId: string, id: string): void {
+  writeSlots(
+    projectId,
+    readSlots(projectId).filter((slot) => slot.id !== id),
+  );
+}

@@ -79,9 +79,13 @@ export const TCG_DECK_DEFAULT = [
 
 export const TcgSettingsSchema = z.object({
   playerDeck: z.array(z.string().min(1)).default([...TCG_DECK_DEFAULT]),
+  sideboard: z.array(z.string().min(1)).default([]),
 });
 
-export const DEFAULT_TCG_SETTINGS = { playerDeck: [...TCG_DECK_DEFAULT] };
+export const DEFAULT_TCG_SETTINGS = {
+  playerDeck: [...TCG_DECK_DEFAULT],
+  sideboard: [] as string[],
+};
 
 /** Inclusive win-rate band (percent) used to judge an RPG enemy's tier. */
 export const DifficultyRangeSchema = z.object({

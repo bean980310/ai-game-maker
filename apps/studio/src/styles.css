@@ -906,6 +906,14 @@ body {
   color: var(--text-faint);
 }
 
+.vn-save-slots {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 8px;
+  background: #0b1016;
+}
+
 .vn-button-primary:hover:not(:disabled) {
   border-color: var(--accent);
   background: rgba(124, 245, 196, 0.14);
@@ -2797,6 +2805,44 @@ body {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--accent);
+}
+
+.deck-stepper .ghost-button {
+  padding: 3px 6px;
+  font-size: 9px;
+}
+
+.sideboard-editor {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 8px;
+  background: #0b1016;
+}
+
+.sideboard-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sideboard-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 6px;
+  font-size: 10px;
+}
+
+.sideboard-list strong {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--text-dim);
 }
 
 .vn-volume {
