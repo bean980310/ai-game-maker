@@ -315,6 +315,64 @@ export function loadVnSaveSlot(projectId: string, id: string): VnSave | null {
   return readSlots(projectId).find((slot) => slot.id === id)?.save ?? null;
 }
 
+export type VnSaveConflictResolution = "overwrite" | "rename" | "skip";
+
+export function uniqueVnSlotName(name: string, taken: readonly string[]): string {
+  const trimmed = name.trim() || "세이브";
+  if (!taken.includes(trimmed)) return trimmed;
+  let index = 2;
+  while (taken.includes(`${trimmed} (${index})`)) index += 1;
+  return `${trimmed} (${index})`;
+}
+
+export interface VnSaveMergeResult {
+  added: number;
+  renamed: number;
+  skipped: number;
+}
+
+/** Merges incoming slots into local storage using the chosen conflict policy. */
+export function mergeVnSaveSlots(
+  projectId: string,
+  incoming: readonly VnSaveSlot[],
+  resolution: VnSaveConflictResolution,
+): VnSaveMergeResult {
+  const existing = readSlots(projectId);
+  const result: VnSaveMergeResult = { added: 0, renamed: 0, skipped: 0 };
+  const next = [...existing];
+
+  for (const slot of incoming) {
+    const conflictIndex = next.findIndex(
+      (entry) => entry.id === slot.id || entry.name === slot.name,
+    );
+    if (conflictIndex < 0) {
+      next.unshift(slot);
+      result.added += 1;
+      continue;
+    }
+    if (resolution === "skip") {
+      result.skipped += 1;
+      continue;
+    }
+    if (resolution === "overwrite") {
+      next.splice(conflictIndex, 1);
+      next.unshift(slot);
+      result.added += 1;
+      continue;
+    }
+    const taken = next.map((entry) => entry.name);
+    next.unshift({
+      ...slot,
+      id: newVnSlotId(),
+      name: uniqueVnSlotName(slot.name, taken),
+    });
+    result.renamed += 1;
+  }
+
+  writeSlots(projectId, next);
+  return result;
+}
+
 export function deleteVnSaveSlot(projectId: string, id: string): void {
   writeSlots(
     projectId,

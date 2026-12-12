@@ -7,8 +7,10 @@ import {
   SFX_CATEGORIES,
   allSfxPresets,
   clearCustomSfxPresets,
+  deleteCustomSfxPreset,
   importSfxPresets,
   saveCustomSfxPreset,
+  updateCustomSfxPreset,
 } from "../lib/sfxPresets";
 import {
   exportSfxPresets,
@@ -505,6 +507,7 @@ function NodeInspector({
   const [sfxPresets, setSfxPresets] = useState(() => allSfxPresets());
   const [sfxCategory, setSfxCategory] = useState<(typeof SFX_CATEGORIES)[number]>("전체");
   const [sfxMessage, setSfxMessage] = useState<string | null>(null);
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
   const update = (mutate: (node: FlowNode) => void, key?: string) =>
     onUpdate((draft) => {
       const flow = draft.flows.find((candidate) => candidate.id === flowId);
@@ -611,17 +614,36 @@ function NodeInspector({
   };
 
   const saveSfxPreset = () => {
-    const preset = saveCustomSfxPreset(sfxPrompt, sfxPrompt);
+    const preset = editingPresetId
+      ? updateCustomSfxPreset(editingPresetId, sfxPrompt, sfxPrompt)
+      : saveCustomSfxPreset(sfxPrompt, sfxPrompt);
     if (!preset) return;
     setSfxPresets(allSfxPresets());
     setSfxCategory("사용자");
+    setEditingPresetId(preset.id);
+    setSfxMessage(editingPresetId ? "프리셋을 수정했습니다." : "프리셋을 저장했습니다.");
+  };
+
+  const removeSfxPreset = () => {
+    if (!editingPresetId) return;
+    deleteCustomSfxPreset(editingPresetId);
+    setSfxPresets(allSfxPresets());
+    setEditingPresetId(null);
     setSfxPrompt("");
+    setSfxMessage("프리셋을 삭제했습니다.");
+  };
+
+  const newSfxPreset = () => {
+    setEditingPresetId(null);
+    setSfxPrompt("");
+    setSfxMessage(null);
   };
 
   const resetSfxPresets = () => {
     clearCustomSfxPresets();
     setSfxPresets(allSfxPresets());
     setSfxCategory("전체");
+    setEditingPresetId(null);
     setSfxMessage("사용자 프리셋을 초기화했습니다.");
   };
 
@@ -769,6 +791,38 @@ function NodeInspector({
                 onClick={() => void generateLineSfx(sfxPrompt.trim())}
               >
                 {sfxJob.busy ? "SFX 생성 중…" : "SFX 생성"}
+              </button>
+            </div>
+            <div className="campaign-add">
+              <select
+                className="select-input"
+                aria-label="사용자 프리셋"
+                value={editingPresetId ?? ""}
+                onChange={(event) => {
+                  const preset = sfxPresets.find((entry) => entry.id === event.target.value);
+                  setEditingPresetId(preset?.id ?? null);
+                  setSfxPrompt(preset?.prompt ?? "");
+                }}
+              >
+                <option value="">새 프리셋</option>
+                {sfxPresets
+                  .filter((preset) => !preset.builtin)
+                  .map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.name}
+                    </option>
+                  ))}
+              </select>
+              <button type="button" className="ghost-button" onClick={newSfxPreset}>
+                새 프리셋
+              </button>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={!editingPresetId}
+                onClick={removeSfxPreset}
+              >
+                삭제
               </button>
             </div>
             <div className="campaign-add">

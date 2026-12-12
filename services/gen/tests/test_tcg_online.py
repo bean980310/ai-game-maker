@@ -29,6 +29,21 @@ def test_room_create_join_and_relay() -> None:
     assert polled.json()["players"]["p2"] == "게스트"
 
 
+def test_spectator_can_join_and_poll() -> None:
+    created = client.post("/api/v1/tcg/rooms", json={"name": "호스트"})
+    room = created.json()["room"]
+    client.post(f"/api/v1/tcg/rooms/{room}/join", json={"name": "게스트"})
+    spectator = client.post(
+        f"/api/v1/tcg/rooms/{room}/join",
+        json={"name": "관전자", "role": "spectator"},
+    )
+    assert spectator.status_code == 200
+    assert spectator.json()["player"] == "spectator"
+    assert spectator.json()["role"] == "spectator"
+    polled = client.get(f"/api/v1/tcg/rooms/{room}/events", params={"since": 0})
+    assert polled.json()["spectators"] == ["관전자"]
+
+
 def test_room_rejects_unknown_players() -> None:
     created = client.post("/api/v1/tcg/rooms", json={"name": "호스트"})
     room = created.json()["room"]

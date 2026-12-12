@@ -166,6 +166,34 @@ export function saveCustomSfxPreset(name: string, prompt: string): SfxPreset | n
   return preset;
 }
 
+export function updateCustomSfxPreset(
+  id: string,
+  name: string,
+  prompt: string,
+): SfxPreset | null {
+  const trimmedName = name.trim().slice(0, 40);
+  const trimmedPrompt = prompt.trim().slice(0, 200);
+  if (!trimmedName || !trimmedPrompt) return null;
+  const presets = loadCustomSfxPresets();
+  const index = presets.findIndex((preset) => preset.id === id);
+  const current = presets[index];
+  if (!current) return null;
+  const updated: SfxPreset = {
+    ...current,
+    name: trimmedName,
+    prompt: trimmedPrompt,
+    category: "사용자",
+    builtin: false,
+  };
+  presets[index] = updated;
+  writeCustomSfxPresets(presets);
+  return updated;
+}
+
+export function deleteCustomSfxPreset(id: string): void {
+  writeCustomSfxPresets(loadCustomSfxPresets().filter((preset) => preset.id !== id));
+}
+
 export function clearCustomSfxPresets(): void {
   writeCustomSfxPresets([]);
 }

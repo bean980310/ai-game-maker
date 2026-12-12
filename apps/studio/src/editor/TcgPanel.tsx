@@ -485,6 +485,14 @@ export function TcgPanel({
     startGame(autoOpponent);
   };
 
+  const onlineHandFor = (
+    kernel: ReturnType<typeof createTcgRuntime>["kernel"],
+    room: OnlineRoom,
+  ) =>
+    room.player === "spectator"
+      ? selectTcgView(kernel.state).activeHand
+      : selectTcgHand(kernel.state, room.player);
+
   const applyOnlineEvent = (event: Record<string, unknown>) => {
     const room = onlineRef.current;
     if (!room) return;
@@ -516,7 +524,7 @@ export function TcgPanel({
       kernel.step();
       setAttacker(null);
       setView(selectTcgView(kernel.state));
-      setOnlineHand(selectTcgHand(kernel.state, room.player));
+      setOnlineHand(onlineHandFor(kernel, room));
       setOnlineMessage("온라인 매치 시작");
       return;
     }
@@ -531,7 +539,7 @@ export function TcgPanel({
       kernel.step();
       setAttacker(null);
       setView(selectTcgView(kernel.state));
-      setOnlineHand(selectTcgHand(kernel.state, room.player));
+      setOnlineHand(onlineHandFor(kernel, room));
     }
   };
   useEffect(() => {
@@ -606,6 +614,26 @@ export function TcgPanel({
     }
   };
 
+  const joinSpectator = async () => {
+    const code = onlineRoomInput.trim().toUpperCase();
+    if (!code) {
+      setOnlineMessage("방 코드를 입력하세요.");
+      return;
+    }
+    setOnlineBusy(true);
+    try {
+      const room = await joinOnlineRoom(code, onlineName.trim() || "관전자", "spectator");
+      onlineSinceRef.current = 0;
+      onlineRef.current = room;
+      setOnline(room);
+      setOnlineMessage(`방 ${room.room} 관전 · ${room.player}`);
+    } catch (error) {
+      setOnlineMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setOnlineBusy(false);
+    }
+  };
+
   const startOnlineMatch = useCallback(async () => {
     if (!online || online.player !== "p1") return;
     const seed = Math.floor(Math.random() * 1_000_000);
@@ -624,7 +652,7 @@ export function TcgPanel({
     kernel.step();
     setAttacker(null);
     setView(selectTcgView(kernel.state));
-    setOnlineHand(selectTcgHand(kernel.state, online.player));
+    setOnlineHand(onlineHandFor(kernel, online));
     try {
       await sendOnlineEvent(online.room, "p1", {
         type: "start",
@@ -780,7 +808,7 @@ export function TcgPanel({
     if (!kernel) return;
     setView(selectTcgView(kernel.state));
     const room = onlineRef.current;
-    if (room) setOnlineHand(selectTcgHand(kernel.state, room.player));
+    if (room) setOnlineHand(onlineHandFor(kernel, room));
   }, []);
 
   const startGame = useCallback(
@@ -819,6 +847,7 @@ export function TcgPanel({
 
   useEffect(() => {
     if (!view || view.status !== "ended" || recordedMatchRef.current) return;
+    if (onlineRef.current?.player === "spectator") return;
     recordedMatchRef.current = true;
     const kernel = kernelRef.current;
     const commands = (kernel?.commandLog ?? [])
@@ -936,8 +965,9 @@ export function TcgPanel({
   const activeMana = activePlayer?.mana ?? 0;
   const opponent = view.players.find((player) => player.id !== view.activePlayer);
   const enemyTaunts = opponent?.board.filter((card) => card.keywords.includes("taunt")) ?? [];
-  const hand = online ? onlineHand : view.activeHand;
-  const onlineCanAct = !online || view.activePlayer === online.player;
+  const hand = online && online.player !== "spectator" ? onlineHand : view.activeHand;
+  const onlineCanAct =
+    !online || (online.player !== "spectator" && view.activePlayer === online.player);
 
   const spellLabel = (card: TcgCardView): string => {
     if (!card.spell) return "";
@@ -1069,12 +1099,21 @@ export function TcgPanel({
               >
                 참가
               </button>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={onlineBusy}
+                onClick={() => void joinSpectator()}
+              >
+                관전
+              </button>
             </div>
           ) : (
             <div className="campaign-add">
               <code className="online-room-code">{online.room}</code>
               <span className="card-note">
-                {online.player} · {Object.values(online.players).join(" vs ")}
+                {online.player === "spectator" ? "관전자" : online.player} ·{" "}
+                {Object.values(online.players).join(" vs ")}
               </span>
               {online.player === "p1" && (
                 <button

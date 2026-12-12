@@ -1,11 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type OnlinePlayer = "p1" | "p2";
+export type OnlinePlayer = "p1" | "p2" | "spectator";
+export type OnlineRole = "player" | "spectator";
 
 export interface OnlineRoom {
   room: string;
   player: OnlinePlayer;
+  role?: OnlineRole;
   players: Record<string, string>;
+  spectators?: string[];
 }
 
 export interface OnlineEvent {
@@ -24,8 +27,12 @@ export function createOnlineRoom(name: string): Promise<OnlineRoom> {
   return invoke<OnlineRoom>("tcg_online_create", { name });
 }
 
-export function joinOnlineRoom(room: string, name: string): Promise<OnlineRoom> {
-  return invoke<OnlineRoom>("tcg_online_join", { room, name });
+export function joinOnlineRoom(
+  room: string,
+  name: string,
+  role: OnlineRole = "player",
+): Promise<OnlineRoom> {
+  return invoke<OnlineRoom>("tcg_online_join", { room, name, role });
 }
 
 export function sendOnlineEvent(

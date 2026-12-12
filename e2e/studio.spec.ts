@@ -136,6 +136,7 @@ test.describe("TCG online", () => {
     await expect(page.locator(".online-panel")).toContainText("온라인 대전");
     await expect(page.getByLabel("방 코드")).toBeVisible();
     await expect(page.getByRole("button", { name: "방 만들기", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "관전", exact: true })).toBeVisible();
   });
 });
 
@@ -383,6 +384,14 @@ test.describe("VN story tools", () => {
     await page.getByRole("button", { name: "프리셋 저장", exact: true }).click();
     await expect(page.getByLabel("SFX 카테고리")).toHaveValue("사용자");
     await expect(page.locator(".sfx-preset-grid")).toContainText("테스트 효과");
+
+    await page.getByLabel("사용자 프리셋").selectOption({ label: "테스트 효과" });
+    await page.getByPlaceholder("효과음 설명").fill("수정된 효과");
+    await page.getByRole("button", { name: "프리셋 저장", exact: true }).click();
+    await expect(page.locator(".sfx-preset-grid")).toContainText("수정된 효과");
+
+    await page.getByRole("button", { name: "삭제", exact: true }).click();
+    await expect(page.locator(".sfx-preset-grid")).not.toContainText("수정된 효과");
 
     await page.getByRole("button", { name: "사용자 초기화", exact: true }).click();
     await expect(page.locator(".sfx-preset-grid")).not.toContainText("테스트 효과");

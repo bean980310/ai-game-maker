@@ -778,12 +778,16 @@ pub async fn tcg_online_join(
     state: State<'_, GenerationState>,
     room: String,
     name: String,
+    role: Option<String>,
 ) -> Result<Value, String> {
     service_json(
         &state,
         reqwest::Method::POST,
         &format!("/api/v1/tcg/rooms/{room}/join"),
-        Some(json!({ "name": name })),
+        Some(json!({
+            "name": name,
+            "role": role.unwrap_or_else(|| "player".to_string()),
+        })),
     )
     .await
 }

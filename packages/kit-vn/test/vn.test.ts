@@ -9,6 +9,7 @@ import {
   lintVnProject,
   listVnSaveSlots,
   loadVnSaveSlot,
+  mergeVnSaveSlots,
   normalizeVnSave,
   parseVnSaveDocument,
   saveVnSlot,
@@ -284,6 +285,23 @@ describe("VN save slots", () => {
     const document = createVnSaveDocument("공유 세이브", save);
     expect(parseVnSaveDocument(JSON.parse(JSON.stringify(document)))).toEqual(document);
     expect(parseVnSaveDocument({ format: "other", version: 1 })).toBeNull();
+  });
+
+  it("merges slots with rename/overwrite/skip policies", () => {
+    stubStorage();
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const first = saveVnSlot("p1", "같은 이름", save);
+    const incoming = { ...first, id: "remote-1", name: "같은 이름" };
+
+    expect(mergeVnSaveSlots("p1", [incoming], "skip")).toMatchObject({ skipped: 1 });
+    expect(listVnSaveSlots("p1")).toHaveLength(1);
+
+    expect(mergeVnSaveSlots("p1", [incoming], "rename")).toMatchObject({ renamed: 1 });
+    expect(listVnSaveSlots("p1").map((slot) => slot.name)).toContain("같은 이름 (2)");
+
+    expect(mergeVnSaveSlots("p1", [incoming], "overwrite")).toMatchObject({ added: 1 });
+    expect(listVnSaveSlots("p1").some((slot) => slot.id === "remote-1")).toBe(true);
   });
 
   it("migrates the legacy single save into a slot", () => {

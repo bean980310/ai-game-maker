@@ -5,10 +5,12 @@ import {
   deleteVnSaveSlot,
   listVnSaveSlots,
   loadVnSaveSlot,
+  mergeVnSaveSlots,
+  newVnSlotId,
   saveVnSlot,
-  saveVnSlotWithId,
   selectVnView,
   snapshotVnSaveFromWorld,
+  type VnSaveConflictResolution,
   type VnSaveSlot,
   type VnView,
 } from "@aigm/kit-vn";
@@ -59,6 +61,14 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const [showSlots, setShowSlots] = useState(false);
   const [slotName, setSlotName] = useState("");
   const [slots, setSlots] = useState<VnSaveSlot[]>(() => listVnSaveSlots(project.meta.id));
+  const [conflictResolution, setConflictResolution] = useState<VnSaveConflictResolution>(() => {
+    try {
+      const value = localStorage.getItem("aigm.vn.save-conflict.v1");
+      return value === "overwrite" || value === "skip" ? value : "rename";
+    } catch {
+      return "rename";
+    }
+  });
   const autoRef = useRef(auto);
 
   useEffect(() => {
@@ -303,9 +313,17 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     try {
       const document = await importVnSave();
       if (!document) return;
-      saveVnSlot(project.meta.id, document.name, document.save);
+      const slot: VnSaveSlot = {
+        id: newVnSlotId(),
+        name: document.name,
+        savedAt: document.save.savedAt,
+        save: document.save,
+      };
+      const result = mergeVnSaveSlots(project.meta.id, [slot], conflictResolution);
       refreshSlots();
-      setSaveMessage(`가져옴: ${document.name}`);
+      setSaveMessage(
+        `가져옴: ${document.name} (추가 ${result.added} · 이름 변경 ${result.renamed} · 건너뜀 ${result.skipped})`,
+      );
     } catch (error) {
       setSaveMessage(errorMessage(error));
     }
@@ -325,11 +343,11 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const downloadCloud = async () => {
     try {
       const remote = await cloudListSaves(project.meta.id);
-      for (const slot of remote) {
-        saveVnSlotWithId(project.meta.id, slot.id, slot.name, slot.savedAt, slot.save);
-      }
+      const result = mergeVnSaveSlots(project.meta.id, remote, conflictResolution);
       refreshSlots();
-      setSaveMessage(`${remote.length}개 슬롯을 클라우드에서 가져왔습니다.`);
+      setSaveMessage(
+        `클라우드에서 ${remote.length}개 확인 (추가 ${result.added} · 이름 변경 ${result.renamed} · 건너뜀 ${result.skipped})`,
+      );
     } catch (error) {
       setSaveMessage(errorMessage(error));
     }
@@ -464,6 +482,24 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
               <button type="button" className="toolbar-button" onClick={saveSlot}>
                 저장
               </button>
+              <select
+                className="select-input"
+                aria-label="세이브 충돌 처리"
+                value={conflictResolution}
+                onChange={(event) => {
+                  const value = event.target.value as VnSaveConflictResolution;
+                  setConflictResolution(value);
+                  try {
+                    localStorage.setItem("aigm.vn.save-conflict.v1", value);
+                  } catch {
+                    // Ignore quota/private mode.
+                  }
+                }}
+              >
+                <option value="rename">이름 변경</option>
+                <option value="overwrite">덮어쓰기</option>
+                <option value="skip">건너뛰기</option>
+              </select>
               <button type="button" className="ghost-button" onClick={() => void importSlot()}>
                 가져오기
               </button>
