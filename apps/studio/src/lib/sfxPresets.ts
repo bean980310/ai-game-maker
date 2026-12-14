@@ -151,7 +151,11 @@ export function allSfxPresets(): SfxPreset[] {
   return [...BUILTIN_SFX_PRESETS, ...loadCustomSfxPresets()];
 }
 
-export function saveCustomSfxPreset(name: string, prompt: string): SfxPreset | null {
+export function saveCustomSfxPreset(
+  name: string,
+  prompt: string,
+  category = "사용자",
+): SfxPreset | null {
   const trimmedName = name.trim().slice(0, 40);
   const trimmedPrompt = prompt.trim().slice(0, 200);
   if (!trimmedName || !trimmedPrompt) return null;
@@ -159,7 +163,7 @@ export function saveCustomSfxPreset(name: string, prompt: string): SfxPreset | n
     id: `custom-${Date.now().toString(36)}`,
     name: trimmedName,
     prompt: trimmedPrompt,
-    category: "사용자",
+    category: category.trim().slice(0, 20) || "사용자",
     builtin: false,
   };
   writeCustomSfxPresets([preset, ...loadCustomSfxPresets()]);
@@ -170,6 +174,7 @@ export function updateCustomSfxPreset(
   id: string,
   name: string,
   prompt: string,
+  category?: string,
 ): SfxPreset | null {
   const trimmedName = name.trim().slice(0, 40);
   const trimmedPrompt = prompt.trim().slice(0, 200);
@@ -182,7 +187,7 @@ export function updateCustomSfxPreset(
     ...current,
     name: trimmedName,
     prompt: trimmedPrompt,
-    category: "사용자",
+    category: (category?.trim() || current.category || "사용자").slice(0, 20),
     builtin: false,
   };
   presets[index] = updated;
@@ -217,7 +222,7 @@ export function createSfxPresetLibrary(presets: readonly SfxPreset[]): SfxPreset
         id: preset.id,
         name: preset.name,
         prompt: preset.prompt,
-        category: "사용자",
+        category: preset.category.trim().slice(0, 20) || "사용자",
         builtin: false,
       }))
       .slice(0, MAX_CUSTOM),
@@ -240,7 +245,7 @@ export function parseSfxPresetLibrary(raw: unknown): SfxPreset[] | null {
       id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name: preset.name.trim().slice(0, 40),
       prompt: preset.prompt.trim().slice(0, 200),
-      category: "사용자",
+      category: preset.category.trim().slice(0, 20) || "사용자",
       builtin: false,
     }))
     .filter((preset) => preset.name && preset.prompt)

@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 25 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 26 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -674,6 +674,19 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 20 · kit-tcg 39 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 26
 
+## Production Beta · Sprint 26 (채팅 & 백업)
+
+- **TCG 관전 채팅**: 온라인 방의 플레이어/관전자가 채팅을 보낼 수 있습니다.
+  서버는 `spectator` 발신을 허용하고, 클라이언트는 채팅 이벤트를 최근 50개까지
+  로그로 표시합니다. 플레이어와 관전자 모두 같은 방 이벤트를 공유합니다.
+- **VN 세이브 자동 백업**: 슬롯 삭제/덮어쓰기 전에 자동 백업을 만들고(최대 20개),
+  `백업` 패널에서 복원/삭제합니다. 복원은 `복원 · <이름>` 슬롯으로 추가됩니다.
+- **SFX 프리셋 카테고리 관리**: 사용자 프리셋에 임의의 카테고리를 지정하고,
+  카테고리 필터가 사용자 카테고리까지 자동으로 확장됩니다. 내보내기/가져오기에도
+  카테고리가 유지됩니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 21 · kit-tcg 39 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -705,7 +718,7 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
 ### 한계
 - 주문은 대상 지정 없이 영웅 피해/회복/드로우만 지원합니다.
 - 온라인 대전은 같은 생성 서비스(HTTP relay)에 연결된 두 플레이어와 관전자를
-  전제로 하며, 매치 리플레이 영상 내보내기는 아직 없습니다.
+  전제로 하며, 관전 채팅은 지원하지만 매치 리플레이 영상 내보내기는 아직 없습니다.
 
 ## 비주얼 노벨 완성 (Production Beta)
 
@@ -726,8 +739,8 @@ TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니
   동작합니다. Playwright의 production CSP 테스트로 검증합니다.
 
 ### 한계
-- 세이브 슬롯은 최대 20개이며, 클라우드 동기화는 생성 서비스의
-  `/api/v1/vn/saves` 저장소를 사용합니다(공유 배포 시 `AIGM_VN_SAVE_DIR` 지정).
+- 세이브 슬롯은 최대 20개, 자동 백업은 최대 20개입니다. 클라우드 동기화는 생성
+  서비스의 `/api/v1/vn/saves` 저장소를 사용합니다(공유 배포 시 `AIGM_VN_SAVE_DIR` 지정).
   충돌은 이름 변경/덮어쓰기/건너뛰기로 해소합니다.
 - 텍스트 속도는 프로젝트 설정으로 저장되며, 라인별 속도 오버라이드는 없습니다.
 
@@ -1131,6 +1144,13 @@ Production Beta Sprint 25:
 - [x] SFX 사용자 프리셋 편집/삭제
 - [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 20 · kit-tcg 39 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 26
 
+Production Beta Sprint 26:
+
+- [x] TCG 관전 채팅 (플레이어/관전자, 최근 50개 로그)
+- [x] VN 세이브 자동 백업 (삭제/덮어쓰기 전, 최대 20개, 복원/삭제)
+- [x] SFX 프리셋 카테고리 관리 (사용자 카테고리, 필터/공유 유지)
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 21 · kit-tcg 39 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -1142,4 +1162,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 26 — TCG 관전 채팅, VN 세이브 자동 백업, SFX 프리셋 카테고리 관리.
+- 다음: Sprint 27 — TCG 관전 리액션, VN 백업 내보내기, SFX 카테고리 정렬.

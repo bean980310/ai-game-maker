@@ -355,6 +355,8 @@ export function mergeVnSaveSlots(
       continue;
     }
     if (resolution === "overwrite") {
+      const existingSlot = next[conflictIndex];
+      if (existingSlot) createVnSaveBackup(projectId, existingSlot);
       next.splice(conflictIndex, 1);
       next.unshift(slot);
       result.added += 1;
@@ -374,8 +376,101 @@ export function mergeVnSaveSlots(
 }
 
 export function deleteVnSaveSlot(projectId: string, id: string): void {
+  const slots = readSlots(projectId);
+  const target = slots.find((slot) => slot.id === id);
+  if (target) createVnSaveBackup(projectId, target);
   writeSlots(
     projectId,
-    readSlots(projectId).filter((slot) => slot.id !== id),
+    slots.filter((slot) => slot.id !== id),
+  );
+}
+
+export interface VnSaveBackup {
+  id: string;
+  name: string;
+  savedAt: number;
+  createdAt: number;
+  save: VnSave;
+}
+
+const BACKUP_KEY_PREFIX = "aigm.vn.save-backups.v1:";
+const MAX_BACKUPS = 20;
+
+export function vnBackupsKey(projectId: string): string {
+  return `${BACKUP_KEY_PREFIX}${projectId}`;
+}
+
+function readBackups(projectId: string): VnSaveBackup[] {
+  const storage = getStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(vnBackupsKey(projectId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .flatMap((entry): VnSaveBackup[] => {
+        if (!isRecord(entry)) return [];
+        const save = normalizeVnSave(entry["save"]);
+        if (!save) return [];
+        return [
+          {
+            id:
+              typeof entry["id"] === "string" && entry["id"].trim()
+                ? entry["id"].trim().slice(0, 80)
+                : newVnSlotId(),
+            name:
+              typeof entry["name"] === "string" && entry["name"].trim()
+                ? entry["name"].trim().slice(0, 60)
+                : "백업",
+            savedAt: typeof entry["savedAt"] === "number" ? entry["savedAt"] : save.savedAt,
+            createdAt: typeof entry["createdAt"] === "number" ? entry["createdAt"] : Date.now(),
+            save,
+          },
+        ];
+      })
+      .sort((left, right) => right.createdAt - left.createdAt)
+      .slice(0, MAX_BACKUPS);
+  } catch {
+    return [];
+  }
+}
+
+function writeBackups(projectId: string, backups: readonly VnSaveBackup[]): void {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(vnBackupsKey(projectId), JSON.stringify(backups.slice(0, MAX_BACKUPS)));
+  } catch {
+    // Ignore quota/private mode.
+  }
+}
+
+export function createVnSaveBackup(projectId: string, slot: VnSaveSlot): VnSaveBackup {
+  const backup: VnSaveBackup = {
+    id: newVnSlotId(),
+    name: slot.name,
+    savedAt: slot.savedAt,
+    createdAt: Date.now(),
+    save: slot.save,
+  };
+  writeBackups(projectId, [backup, ...readBackups(projectId)]);
+  return backup;
+}
+
+export function listVnSaveBackups(projectId: string): VnSaveBackup[] {
+  return readBackups(projectId);
+}
+
+export function restoreVnSaveBackup(projectId: string, backupId: string): VnSaveSlot | null {
+  const backup = readBackups(projectId).find((entry) => entry.id === backupId);
+  if (!backup) return null;
+  return saveVnSlot(projectId, `복원 · ${backup.name}`, backup.save);
+}
+
+export function deleteVnSaveBackup(projectId: string, backupId: string): void {
+  writeBackups(
+    projectId,
+    readBackups(projectId).filter((entry) => entry.id !== backupId),
   );
 }

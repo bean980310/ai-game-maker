@@ -381,13 +381,16 @@ test.describe("VN story tools", () => {
     await expect(page.locator(".inspector")).toContainText("SFX");
 
     await page.getByPlaceholder("효과음 설명").fill("테스트 효과");
+    await page.getByLabel("프리셋 카테고리").fill("테스트");
     await page.getByRole("button", { name: "프리셋 저장", exact: true }).click();
-    await expect(page.getByLabel("SFX 카테고리")).toHaveValue("사용자");
+    await expect(page.getByLabel("SFX 카테고리")).toHaveValue("테스트");
     await expect(page.locator(".sfx-preset-grid")).toContainText("테스트 효과");
 
     await page.getByLabel("사용자 프리셋").selectOption({ label: "테스트 효과" });
     await page.getByPlaceholder("효과음 설명").fill("수정된 효과");
+    await page.getByLabel("프리셋 카테고리").fill("수정 카테고리");
     await page.getByRole("button", { name: "프리셋 저장", exact: true }).click();
+    await expect(page.getByLabel("SFX 카테고리")).toHaveValue("수정 카테고리");
     await expect(page.locator(".sfx-preset-grid")).toContainText("수정된 효과");
 
     await page.getByRole("button", { name: "삭제", exact: true }).click();
@@ -435,6 +438,35 @@ test.describe("VN story tools", () => {
       .getByRole("button", { name: "불러오기", exact: true })
       .click();
     await expect(node).toHaveText(firstNode ?? "");
+  });
+
+  test("backs up deleted save slots", async ({ page }) => {
+    await page.goto("/");
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "프리뷰", exact: true }).click();
+    await expect(page.locator(".vn-canvas")).toBeVisible({ timeout: 15000 });
+
+    await page.getByRole("button", { name: /세이브 슬롯/ }).click();
+    await page.getByPlaceholder("세이브 이름").fill("백업 테스트");
+    await page
+      .locator(".vn-save-slots")
+      .getByRole("button", { name: "저장", exact: true })
+      .click();
+    await expect(page.locator(".vn-save-slots")).toContainText("백업 테스트");
+
+    await page
+      .locator(".vn-save-slots")
+      .getByRole("button", { name: "삭제", exact: true })
+      .click();
+    await expect(page.locator(".vn-save-slots")).not.toContainText("백업 테스트");
+
+    await page.getByRole("button", { name: /백업 \(/ }).click();
+    await expect(page.locator(".vn-save-backups")).toContainText("백업 테스트");
+    await page
+      .locator(".vn-save-backups")
+      .getByRole("button", { name: "복원", exact: true })
+      .click();
+    await expect(page.locator(".vn-save-slots")).toContainText("복원 · 백업 테스트");
   });
 });
 

@@ -4,14 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createVnRuntime,
   createVnSaveDocument,
+  deleteVnSaveBackup,
   deleteVnSaveSlot,
   getVnResource,
   lintVnProject,
+  listVnSaveBackups,
   listVnSaveSlots,
   loadVnSaveSlot,
   mergeVnSaveSlots,
   normalizeVnSave,
   parseVnSaveDocument,
+  restoreVnSaveBackup,
   saveVnSlot,
   selectVnView,
   snapshotVnSaveFromWorld,
@@ -302,6 +305,25 @@ describe("VN save slots", () => {
 
     expect(mergeVnSaveSlots("p1", [incoming], "overwrite")).toMatchObject({ added: 1 });
     expect(listVnSaveSlots("p1").some((slot) => slot.id === "remote-1")).toBe(true);
+  });
+
+  it("backs up slots before delete/overwrite and restores them", () => {
+    stubStorage();
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const slot = saveVnSlot("p1", "백업 대상", save);
+
+    deleteVnSaveSlot("p1", slot.id);
+    const backups = listVnSaveBackups("p1");
+    expect(backups).toHaveLength(1);
+    expect(backups[0]?.name).toBe("백업 대상");
+
+    const restored = restoreVnSaveBackup("p1", backups[0]!.id);
+    expect(restored?.name).toContain("복원");
+    expect(listVnSaveSlots("p1")).toHaveLength(1);
+
+    deleteVnSaveBackup("p1", backups[0]!.id);
+    expect(listVnSaveBackups("p1")).toHaveLength(0);
   });
 
   it("migrates the legacy single save into a slot", () => {

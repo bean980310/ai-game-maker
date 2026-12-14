@@ -3,13 +3,17 @@ import { fetchAssetPreview } from "../lib/jobs";
 import {
   createVnRuntime,
   deleteVnSaveSlot,
+  deleteVnSaveBackup,
+  listVnSaveBackups,
   listVnSaveSlots,
   loadVnSaveSlot,
   mergeVnSaveSlots,
   newVnSlotId,
+  restoreVnSaveBackup,
   saveVnSlot,
   selectVnView,
   snapshotVnSaveFromWorld,
+  type VnSaveBackup,
   type VnSaveConflictResolution,
   type VnSaveSlot,
   type VnView,
@@ -61,6 +65,10 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const [showSlots, setShowSlots] = useState(false);
   const [slotName, setSlotName] = useState("");
   const [slots, setSlots] = useState<VnSaveSlot[]>(() => listVnSaveSlots(project.meta.id));
+  const [backups, setBackups] = useState<VnSaveBackup[]>(() =>
+    listVnSaveBackups(project.meta.id),
+  );
+  const [showBackups, setShowBackups] = useState(false);
   const [conflictResolution, setConflictResolution] = useState<VnSaveConflictResolution>(() => {
     try {
       const value = localStorage.getItem("aigm.vn.save-conflict.v1");
@@ -267,6 +275,7 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
 
   const refreshSlots = () => {
     setSlots(listVnSaveSlots(project.meta.id));
+    setBackups(listVnSaveBackups(project.meta.id));
   };
 
   const saveSlot = () => {
@@ -298,6 +307,18 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     deleteVnSaveSlot(project.meta.id, slot.id);
     refreshSlots();
     setSaveMessage("세이브를 삭제했습니다.");
+  };
+
+  const restoreBackup = (backup: VnSaveBackup) => {
+    const restored = restoreVnSaveBackup(project.meta.id, backup.id);
+    refreshSlots();
+    setSaveMessage(restored ? `복원됨 · ${restored.name}` : "백업을 찾을 수 없습니다.");
+  };
+
+  const removeBackup = (backup: VnSaveBackup) => {
+    deleteVnSaveBackup(project.meta.id, backup.id);
+    refreshSlots();
+    setSaveMessage("백업을 삭제했습니다.");
   };
 
   const exportSlot = async (slot: VnSaveSlot) => {
@@ -513,6 +534,13 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
               >
                 클라우드 가져오기
               </button>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => setShowBackups((open) => !open)}
+              >
+                백업 ({backups.length})
+              </button>
             </div>
             {slots.length === 0 ? (
               <p className="card-note">저장된 슬롯이 없습니다.</p>
@@ -556,6 +584,46 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
                   </li>
                 ))}
               </ul>
+            )}
+            {showBackups && (
+              <div className="vn-save-backups">
+                <h4>백업 ({backups.length})</h4>
+                {backups.length === 0 ? (
+                  <p className="card-note">자동 백업이 없습니다.</p>
+                ) : (
+                  <ul className="manifest-list">
+                    {backups.map((backup) => (
+                      <li key={backup.id}>
+                        <strong>{backup.name}</strong>
+                        <span>
+                          {new Date(backup.createdAt).toLocaleString("ko-KR", {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                        <div className="manifest-actions">
+                          <button
+                            type="button"
+                            className="ghost-button"
+                            onClick={() => restoreBackup(backup)}
+                          >
+                            복원
+                          </button>
+                          <button
+                            type="button"
+                            className="ghost-button"
+                            onClick={() => removeBackup(backup)}
+                          >
+                            삭제
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             )}
           </div>
         )}

@@ -505,9 +505,10 @@ function NodeInspector({
   const sfxJob = useGenerationJob();
   const [sfxPrompt, setSfxPrompt] = useState("");
   const [sfxPresets, setSfxPresets] = useState(() => allSfxPresets());
-  const [sfxCategory, setSfxCategory] = useState<(typeof SFX_CATEGORIES)[number]>("전체");
+  const [sfxCategory, setSfxCategory] = useState("전체");
   const [sfxMessage, setSfxMessage] = useState<string | null>(null);
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
+  const [editingCategory, setEditingCategory] = useState("사용자");
   const update = (mutate: (node: FlowNode) => void, key?: string) =>
     onUpdate((draft) => {
       const flow = draft.flows.find((candidate) => candidate.id === flowId);
@@ -615,12 +616,13 @@ function NodeInspector({
 
   const saveSfxPreset = () => {
     const preset = editingPresetId
-      ? updateCustomSfxPreset(editingPresetId, sfxPrompt, sfxPrompt)
-      : saveCustomSfxPreset(sfxPrompt, sfxPrompt);
+      ? updateCustomSfxPreset(editingPresetId, sfxPrompt, sfxPrompt, editingCategory)
+      : saveCustomSfxPreset(sfxPrompt, sfxPrompt, editingCategory);
     if (!preset) return;
     setSfxPresets(allSfxPresets());
-    setSfxCategory("사용자");
+    setSfxCategory(preset.category);
     setEditingPresetId(preset.id);
+    setEditingCategory(preset.category);
     setSfxMessage(editingPresetId ? "프리셋을 수정했습니다." : "프리셋을 저장했습니다.");
   };
 
@@ -629,12 +631,14 @@ function NodeInspector({
     deleteCustomSfxPreset(editingPresetId);
     setSfxPresets(allSfxPresets());
     setEditingPresetId(null);
+    setEditingCategory("사용자");
     setSfxPrompt("");
     setSfxMessage("프리셋을 삭제했습니다.");
   };
 
   const newSfxPreset = () => {
     setEditingPresetId(null);
+    setEditingCategory("사용자");
     setSfxPrompt("");
     setSfxMessage(null);
   };
@@ -644,6 +648,7 @@ function NodeInspector({
     setSfxPresets(allSfxPresets());
     setSfxCategory("전체");
     setEditingPresetId(null);
+    setEditingCategory("사용자");
     setSfxMessage("사용자 프리셋을 초기화했습니다.");
   };
 
@@ -669,6 +674,13 @@ function NodeInspector({
     }
   };
 
+  const sfxCategories = [
+    "전체",
+    ...new Set([
+      ...SFX_CATEGORIES.filter((category) => category !== "전체"),
+      ...sfxPresets.map((preset) => preset.category),
+    ]),
+  ];
   const visibleSfxPresets = sfxPresets.filter(
     (preset) => sfxCategory === "전체" || preset.category === sfxCategory,
   );
@@ -813,6 +825,13 @@ function NodeInspector({
                     </option>
                   ))}
               </select>
+              <input
+                className="text-input"
+                aria-label="프리셋 카테고리"
+                placeholder="카테고리"
+                value={editingCategory}
+                onChange={(event) => setEditingCategory(event.target.value)}
+              />
               <button type="button" className="ghost-button" onClick={newSfxPreset}>
                 새 프리셋
               </button>
@@ -830,11 +849,9 @@ function NodeInspector({
                 className="select-input"
                 aria-label="SFX 카테고리"
                 value={sfxCategory}
-                onChange={(event) =>
-                  setSfxCategory(event.target.value as (typeof SFX_CATEGORIES)[number])
-                }
+                onChange={(event) => setSfxCategory(event.target.value)}
               >
-                {SFX_CATEGORIES.map((category) => (
+                {sfxCategories.map((category) => (
                   <option key={category} value={category}>
                     {category}
                   </option>

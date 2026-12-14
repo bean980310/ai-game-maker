@@ -914,6 +914,19 @@ body {
   background: #0b1016;
 }
 
+.vn-save-backups {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-soft);
+}
+
+.vn-save-backups h4 {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--text-faint);
+}
+
 .vn-button-primary:hover:not(:disabled) {
   border-color: var(--accent);
   background: rgba(124, 245, 196, 0.14);
@@ -3965,6 +3978,39 @@ body {
   font-size: 12px;
   letter-spacing: 0.15em;
   color: var(--accent);
+}
+
+.online-chat {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-soft);
+}
+
+.online-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 120px;
+  overflow-y: auto;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.online-chat-log li {
+  display: flex;
+  gap: 6px;
+  font-size: 10px;
+}
+
+.online-chat-log strong {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--accent);
+}
+
+.online-chat-log span {
+  color: var(--text-dim);
 }
 
 .replay-bar {

@@ -39,7 +39,7 @@ class PlayerPayload(BaseModel):
 
 
 class EventPayload(BaseModel):
-    player: str = Field(min_length=1, max_length=8)
+    player: str = Field(min_length=1, max_length=16)
     event: dict[str, Any]
 
 
@@ -131,7 +131,7 @@ def room_info(code: str) -> dict[str, Any]:
 @router.post("/{code}/events")
 def send_event(code: str, payload: EventPayload) -> dict[str, int]:
     room = _room(code)
-    if payload.player not in room.players:
+    if payload.player not in room.players and payload.player != "spectator":
         raise HTTPException(status_code=403, detail="player is not in this room")
     event_id = _append(room, payload.player, payload.event)
     return {"id": event_id}

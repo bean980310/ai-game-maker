@@ -92,6 +92,8 @@ export function TcgPanel({
   const [onlineMessage, setOnlineMessage] = useState<string | null>(null);
   const [onlineBusy, setOnlineBusy] = useState(false);
   const [onlineHand, setOnlineHand] = useState<TcgCardView[]>([]);
+  const [chatText, setChatText] = useState("");
+  const [chatLog, setChatLog] = useState<{ name: string; text: string; at: number }[]>([]);
   const onlineRef = useRef<OnlineRoom | null>(null);
   const onlineSinceRef = useRef(0);
   const applyOnlineEventRef = useRef<(event: Record<string, unknown>) => void>(() => {});
@@ -562,6 +564,18 @@ export function TcgPanel({
         });
         for (const entry of poll.events) {
           onlineSinceRef.current = Math.max(onlineSinceRef.current, entry.id);
+          if (entry.event.type === "chat") {
+            const name =
+              typeof entry.event["name"] === "string" ? entry.event["name"] : entry.player;
+            const text = typeof entry.event["text"] === "string" ? entry.event["text"] : "";
+            if (text) {
+              setChatLog((current) => [
+                ...current.slice(-49),
+                { name, text: text.slice(0, 200), at: entry.at },
+              ]);
+            }
+            continue;
+          }
           if (entry.player === online.player) continue;
           applyOnlineEventRef.current(entry.event);
         }
@@ -632,6 +646,20 @@ export function TcgPanel({
     } finally {
       setOnlineBusy(false);
     }
+  };
+
+  const sendChat = () => {
+    const room = onlineRef.current;
+    const text = chatText.trim().slice(0, 200);
+    if (!room || !text) return;
+    setChatText("");
+    void sendOnlineEvent(room.room, room.player, {
+      type: "chat",
+      name: onlineName.trim() || room.player,
+      text,
+    }).catch((error: unknown) => {
+      setOnlineMessage(error instanceof Error ? error.message : String(error));
+    });
   };
 
   const startOnlineMatch = useCallback(async () => {
@@ -1128,6 +1156,33 @@ export function TcgPanel({
             </div>
           )}
           {onlineMessage && <p className="card-note">{onlineMessage}</p>}
+          {online && (
+            <div className="online-chat">
+              <ul className="online-chat-log">
+                {chatLog.slice(-8).map((entry, index) => (
+                  <li key={`${entry.at}:${index}`}>
+                    <strong>{entry.name}</strong>
+                    <span>{entry.text}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="campaign-add">
+                <input
+                  className="text-input"
+                  aria-label="관전 채팅"
+                  placeholder="채팅"
+                  value={chatText}
+                  onChange={(event) => setChatText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") sendChat();
+                  }}
+                />
+                <button type="button" className="ghost-button" onClick={sendChat}>
+                  보내기
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
