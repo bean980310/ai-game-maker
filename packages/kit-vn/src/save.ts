@@ -474,3 +474,62 @@ export function deleteVnSaveBackup(projectId: string, backupId: string): void {
     readBackups(projectId).filter((entry) => entry.id !== backupId),
   );
 }
+
+export const VN_BACKUP_DOCUMENT_FORMAT = "aigm-vn-save-backups";
+export const VN_BACKUP_DOCUMENT_VERSION = 1;
+
+export interface VnSaveBackupDocument {
+  format: typeof VN_BACKUP_DOCUMENT_FORMAT;
+  version: number;
+  backups: VnSaveBackup[];
+}
+
+export function createVnSaveBackupDocument(
+  backups: readonly VnSaveBackup[],
+): VnSaveBackupDocument {
+  return {
+    format: VN_BACKUP_DOCUMENT_FORMAT,
+    version: VN_BACKUP_DOCUMENT_VERSION,
+    backups: backups.slice(0, MAX_BACKUPS),
+  };
+}
+
+export function parseVnSaveBackupDocument(raw: unknown): VnSaveBackup[] | null {
+  if (!isRecord(raw)) return null;
+  if (
+    raw["format"] !== VN_BACKUP_DOCUMENT_FORMAT ||
+    raw["version"] !== VN_BACKUP_DOCUMENT_VERSION
+  ) {
+    return null;
+  }
+  if (!Array.isArray(raw["backups"])) return null;
+  const backups = raw["backups"]
+    .flatMap((entry): VnSaveBackup[] => {
+      if (!isRecord(entry)) return [];
+      const save = normalizeVnSave(entry["save"]);
+      if (!save) return [];
+      return [
+        {
+          id: newVnSlotId(),
+          name:
+            typeof entry["name"] === "string" && entry["name"].trim()
+              ? entry["name"].trim().slice(0, 60)
+              : "백업",
+          savedAt: typeof entry["savedAt"] === "number" ? entry["savedAt"] : save.savedAt,
+          createdAt: Date.now(),
+          save,
+        },
+      ];
+    })
+    .slice(0, MAX_BACKUPS);
+  return backups.length > 0 ? backups : null;
+}
+
+export function importVnSaveBackups(
+  projectId: string,
+  backups: readonly VnSaveBackup[],
+): number {
+  if (backups.length === 0) return 0;
+  writeBackups(projectId, [...backups, ...readBackups(projectId)]);
+  return backups.length;
+}

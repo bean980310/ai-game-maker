@@ -3,16 +3,19 @@ import { verifyReplay } from "@aigm/engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createVnRuntime,
+  createVnSaveBackupDocument,
   createVnSaveDocument,
   deleteVnSaveBackup,
   deleteVnSaveSlot,
   getVnResource,
   lintVnProject,
+  importVnSaveBackups,
   listVnSaveBackups,
   listVnSaveSlots,
   loadVnSaveSlot,
   mergeVnSaveSlots,
   normalizeVnSave,
+  parseVnSaveBackupDocument,
   parseVnSaveDocument,
   restoreVnSaveBackup,
   saveVnSlot,
@@ -324,6 +327,20 @@ describe("VN save slots", () => {
 
     deleteVnSaveBackup("p1", backups[0]!.id);
     expect(listVnSaveBackups("p1")).toHaveLength(0);
+  });
+
+  it("round-trips and imports backup documents", () => {
+    stubStorage();
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const slot = saveVnSlot("p1", "백업 원본", save);
+    deleteVnSaveSlot("p1", slot.id);
+    const backups = listVnSaveBackups("p1");
+    const document = createVnSaveBackupDocument(backups);
+    const parsed = parseVnSaveBackupDocument(JSON.parse(JSON.stringify(document)));
+    expect(parsed).toHaveLength(1);
+    expect(importVnSaveBackups("p1", parsed ?? [])).toBe(1);
+    expect(listVnSaveBackups("p1").length).toBe(2);
   });
 
   it("migrates the legacy single save into a slot", () => {

@@ -94,6 +94,7 @@ export function TcgPanel({
   const [onlineHand, setOnlineHand] = useState<TcgCardView[]>([]);
   const [chatText, setChatText] = useState("");
   const [chatLog, setChatLog] = useState<{ name: string; text: string; at: number }[]>([]);
+  const [reactions, setReactions] = useState<{ name: string; emoji: string; at: number }[]>([]);
   const onlineRef = useRef<OnlineRoom | null>(null);
   const onlineSinceRef = useRef(0);
   const applyOnlineEventRef = useRef<(event: Record<string, unknown>) => void>(() => {});
@@ -576,6 +577,16 @@ export function TcgPanel({
             }
             continue;
           }
+          if (entry.event.type === "reaction") {
+            const name =
+              typeof entry.event["name"] === "string" ? entry.event["name"] : entry.player;
+            const emoji =
+              typeof entry.event["emoji"] === "string" ? entry.event["emoji"].slice(0, 8) : "";
+            if (emoji) {
+              setReactions((current) => [...current.slice(-19), { name, emoji, at: entry.at }]);
+            }
+            continue;
+          }
           if (entry.player === online.player) continue;
           applyOnlineEventRef.current(entry.event);
         }
@@ -657,6 +668,18 @@ export function TcgPanel({
       type: "chat",
       name: onlineName.trim() || room.player,
       text,
+    }).catch((error: unknown) => {
+      setOnlineMessage(error instanceof Error ? error.message : String(error));
+    });
+  };
+
+  const sendReaction = (emoji: string) => {
+    const room = onlineRef.current;
+    if (!room) return;
+    void sendOnlineEvent(room.room, room.player, {
+      type: "reaction",
+      name: onlineName.trim() || room.player,
+      emoji,
     }).catch((error: unknown) => {
       setOnlineMessage(error instanceof Error ? error.message : String(error));
     });
@@ -1180,6 +1203,25 @@ export function TcgPanel({
                 <button type="button" className="ghost-button" onClick={sendChat}>
                   보내기
                 </button>
+              </div>
+              <div className="online-reactions">
+                {["👍", "👏", "😮", "🔥", "😂"].map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className="ghost-button"
+                    aria-label={`리액션 ${emoji}`}
+                    onClick={() => sendReaction(emoji)}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+                <span className="card-note">
+                  {reactions
+                    .slice(-6)
+                    .map((reaction) => `${reaction.name} ${reaction.emoji}`)
+                    .join(" · ")}
+                </span>
               </div>
             </div>
           )}

@@ -45,6 +45,14 @@ def test_spectator_can_join_and_poll() -> None:
         json={"player": "spectator", "event": {"type": "chat", "name": "관전자", "text": "안녕"}},
     )
     assert chat.status_code == 200
+    reaction = client.post(
+        f"/api/v1/tcg/rooms/{room}/events",
+        json={
+            "player": "spectator",
+            "event": {"type": "reaction", "name": "관전자", "emoji": "🔥"},
+        },
+    )
+    assert reaction.status_code == 200
     polled = client.get(f"/api/v1/tcg/rooms/{room}/events", params={"since": 0})
     assert polled.json()["spectators"] == ["관전자"]
     assert any(event["event"]["type"] == "chat" for event in polled.json()["events"])

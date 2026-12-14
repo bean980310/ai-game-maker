@@ -964,7 +964,7 @@ export function SystemPanel({
             <DetailRow label="loop" value="commands → systems → commands" />
             <DetailRow label="replay" value="command log + snapshot" />
             <DetailRow label="tests" value="13 kernel · 43 project" />
-            <DetailRow label="kit" value="vn 21 · tcg 39" />
+            <DetailRow label="kit" value="vn 22 · tcg 39" />
             <DetailRow label="kits" value="trpg 11 · rpg 23" />
           </div>
         </article>

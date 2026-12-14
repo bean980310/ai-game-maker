@@ -4013,6 +4013,19 @@ body {
   color: var(--text-dim);
 }
 
+.online-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.online-reactions .ghost-button {
+  padding: 3px 7px;
+  font-size: 13px;
+}
+
 .replay-bar {
   margin: 10px 0;
   padding: 8px 10px;

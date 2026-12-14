@@ -1,7 +1,10 @@
 import {
+  createVnSaveBackupDocument,
   createVnSaveDocument,
+  parseVnSaveBackupDocument,
   parseVnSaveDocument,
   type VnSave,
+  type VnSaveBackup,
   type VnSaveDocument,
 } from "@aigm/kit-vn";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -58,4 +61,44 @@ export async function importVnSave(): Promise<VnSaveDocument | null> {
     throw new Error("AI Game Maker VN 세이브 형식이 아닙니다.");
   }
   return document;
+}
+
+export async function exportVnBackups(
+  backups: readonly VnSaveBackup[],
+): Promise<string | null> {
+  ensureTauri();
+  const destination = await save({
+    title: "VN 백업 내보내기",
+    defaultPath: "vn-save-backups.json",
+    filters: [{ name: "VN backups", extensions: ["json"] }],
+  });
+  if (!destination) return null;
+  const document = createVnSaveBackupDocument(backups);
+  return invoke<string>("export_text_file", {
+    destination,
+    content: `${JSON.stringify(document, null, 2)}\n`,
+  });
+}
+
+export async function importVnBackups(): Promise<VnSaveBackup[] | null> {
+  ensureTauri();
+  const source = await open({
+    title: "VN 백업 가져오기",
+    directory: false,
+    multiple: false,
+    filters: [{ name: "VN backups", extensions: ["json"] }],
+  });
+  if (typeof source !== "string") return null;
+  const text = await invoke<string>("read_text_file", { source });
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error("JSON 파일을 읽을 수 없습니다.");
+  }
+  const backups = parseVnSaveBackupDocument(raw);
+  if (!backups) {
+    throw new Error("AI Game Maker VN 백업 형식이 아닙니다.");
+  }
+  return backups;
 }

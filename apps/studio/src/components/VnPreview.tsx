@@ -4,6 +4,7 @@ import {
   createVnRuntime,
   deleteVnSaveSlot,
   deleteVnSaveBackup,
+  importVnSaveBackups,
   listVnSaveBackups,
   listVnSaveSlots,
   loadVnSaveSlot,
@@ -19,7 +20,12 @@ import {
   type VnView,
 } from "@aigm/kit-vn";
 import { confirmAction } from "../lib/dialogs";
-import { exportVnSave, importVnSave } from "../lib/saveSharing";
+import {
+  exportVnBackups,
+  exportVnSave,
+  importVnBackups,
+  importVnSave,
+} from "../lib/saveSharing";
 import { cloudListSaves, cloudPutSave } from "../lib/vnCloud";
 import type { Project } from "@aigm/schema";
 import { VnAudio, VnStage } from "@aigm/runtime-web";
@@ -321,6 +327,27 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     setSaveMessage("백업을 삭제했습니다.");
   };
 
+  const exportBackups = async () => {
+    try {
+      const path = await exportVnBackups(backups);
+      if (path) setSaveMessage(`저장됨: ${path}`);
+    } catch (error) {
+      setSaveMessage(errorMessage(error));
+    }
+  };
+
+  const importBackups = async () => {
+    try {
+      const imported = await importVnBackups();
+      if (!imported) return;
+      importVnSaveBackups(project.meta.id, imported);
+      refreshSlots();
+      setSaveMessage(`${imported.length}개 백업을 가져왔습니다.`);
+    } catch (error) {
+      setSaveMessage(errorMessage(error));
+    }
+  };
+
   const exportSlot = async (slot: VnSaveSlot) => {
     try {
       const path = await exportVnSave(slot.name, slot.save);
@@ -587,7 +614,23 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
             )}
             {showBackups && (
               <div className="vn-save-backups">
-                <h4>백업 ({backups.length})</h4>
+                <div className="campaign-add">
+                  <h4>백업 ({backups.length})</h4>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => void exportBackups()}
+                  >
+                    내보내기
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => void importBackups()}
+                  >
+                    가져오기
+                  </button>
+                </div>
                 {backups.length === 0 ? (
                   <p className="card-note">자동 백업이 없습니다.</p>
                 ) : (

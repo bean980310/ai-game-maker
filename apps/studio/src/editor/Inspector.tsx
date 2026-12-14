@@ -506,6 +506,7 @@ function NodeInspector({
   const [sfxPrompt, setSfxPrompt] = useState("");
   const [sfxPresets, setSfxPresets] = useState(() => allSfxPresets());
   const [sfxCategory, setSfxCategory] = useState("전체");
+  const [sfxSort, setSfxSort] = useState<"name" | "category">("name");
   const [sfxMessage, setSfxMessage] = useState<string | null>(null);
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
   const [editingCategory, setEditingCategory] = useState("사용자");
@@ -674,16 +675,18 @@ function NodeInspector({
     }
   };
 
-  const sfxCategories = [
-    "전체",
-    ...new Set([
-      ...SFX_CATEGORIES.filter((category) => category !== "전체"),
-      ...sfxPresets.map((preset) => preset.category),
-    ]),
-  ];
-  const visibleSfxPresets = sfxPresets.filter(
-    (preset) => sfxCategory === "전체" || preset.category === sfxCategory,
-  );
+  const builtinCategories: string[] = SFX_CATEGORIES.filter((category) => category !== "전체");
+  const customCategories = [...new Set(sfxPresets.map((preset) => preset.category))]
+    .filter((category) => !builtinCategories.includes(category))
+    .sort((left, right) => left.localeCompare(right));
+  const sfxCategories = ["전체", ...builtinCategories, ...customCategories];
+  const visibleSfxPresets = sfxPresets
+    .filter((preset) => sfxCategory === "전체" || preset.category === sfxCategory)
+    .sort((left, right) =>
+      sfxSort === "category"
+        ? left.category.localeCompare(right.category) || left.name.localeCompare(right.name)
+        : left.name.localeCompare(right.name),
+    );
 
   return (
     <aside className="inspector" aria-label="노드 인스펙터">
@@ -819,6 +822,7 @@ function NodeInspector({
                 <option value="">새 프리셋</option>
                 {sfxPresets
                   .filter((preset) => !preset.builtin)
+                  .sort((left, right) => left.name.localeCompare(right.name))
                   .map((preset) => (
                     <option key={preset.id} value={preset.id}>
                       {preset.name}
@@ -856,6 +860,15 @@ function NodeInspector({
                     {category}
                   </option>
                 ))}
+              </select>
+              <select
+                className="select-input"
+                aria-label="SFX 정렬"
+                value={sfxSort}
+                onChange={(event) => setSfxSort(event.target.value as "name" | "category")}
+              >
+                <option value="name">이름순</option>
+                <option value="category">카테고리순</option>
               </select>
               <button
                 type="button"
