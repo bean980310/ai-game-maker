@@ -18,6 +18,28 @@ const BUILTIN_CATEGORY_COLORS: Record<string, string> = {
   사용자: "#c084fc",
 };
 
+const BUILTIN_CATEGORY_ICONS: Record<string, string> = {
+  전체: "🎛️",
+  UI: "🖱️",
+  자연: "🌿",
+  전투: "⚔️",
+  감정: "💗",
+  이동: "👣",
+  사용자: "⭐",
+};
+
+/** Stable icon for a category chip. */
+export function categoryIcon(category: string): string {
+  const builtin = BUILTIN_CATEGORY_ICONS[category];
+  if (builtin) return builtin;
+  const icons = ["🎵", "🔔", "🎚️", "🎶", "📣"];
+  let hash = 0;
+  for (const character of category) {
+    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  }
+  return icons[hash % icons.length] ?? "🎵";
+}
+
 /** Stable color for a category chip/preset accent. */
 export function categoryColor(category: string): string {
   const builtin = BUILTIN_CATEGORY_COLORS[category];

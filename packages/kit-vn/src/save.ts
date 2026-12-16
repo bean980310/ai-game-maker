@@ -490,6 +490,31 @@ export function listVnSaveBackups(projectId: string): VnSaveBackup[] {
   return readBackups(projectId);
 }
 
+export interface VnSaveBackupStats {
+  count: number;
+  bytes: number;
+  oldest: number | null;
+  newest: number | null;
+  names: { name: string; count: number }[];
+}
+
+export function vnSaveBackupStats(projectId: string): VnSaveBackupStats {
+  const backups = readBackups(projectId);
+  const names = new Map<string, number>();
+  for (const backup of backups) {
+    names.set(backup.name, (names.get(backup.name) ?? 0) + 1);
+  }
+  return {
+    count: backups.length,
+    bytes: JSON.stringify(backups).length,
+    oldest: backups.length > 0 ? Math.min(...backups.map((backup) => backup.createdAt)) : null,
+    newest: backups.length > 0 ? Math.max(...backups.map((backup) => backup.createdAt)) : null,
+    names: [...names.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((left, right) => right.count - left.count || left.name.localeCompare(right.name)),
+  };
+}
+
 export function restoreVnSaveBackup(projectId: string, backupId: string): VnSaveSlot | null {
   const backup = readBackups(projectId).find((entry) => entry.id === backupId);
   if (!backup) return null;

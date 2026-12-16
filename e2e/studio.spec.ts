@@ -137,6 +137,7 @@ test.describe("TCG online", () => {
     await expect(page.getByLabel("방 코드")).toBeVisible();
     await expect(page.getByRole("button", { name: "방 만들기", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "관전", exact: true })).toBeVisible();
+    await expect(page.getByLabel("리액션 사운드")).toBeVisible();
   });
 });
 
@@ -467,6 +468,7 @@ test.describe("VN story tools", () => {
 
     await page.getByRole("button", { name: /백업 \(/ }).click();
     await expect(page.locator(".vn-save-backups")).toContainText("백업 테스트");
+    await expect(page.locator(".vn-save-backups")).toContainText("KB");
     await expect(
       page.locator(".vn-save-backups").getByRole("button", { name: "내보내기", exact: true }),
     ).toBeVisible();

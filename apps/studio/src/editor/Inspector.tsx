@@ -7,6 +7,7 @@ import {
   SFX_CATEGORIES,
   allSfxPresets,
   categoryColor,
+  categoryIcon,
   clearCustomSfxPresets,
   deleteCustomSfxPreset,
   importSfxPresets,
@@ -908,6 +909,7 @@ function NodeInspector({
                   onClick={() => setSfxCategory(category)}
                 >
                   <span className="sfx-category-dot" />
+                  <span aria-hidden="true">{categoryIcon(category)}</span>
                   {category}
                 </button>
               ))}
@@ -923,7 +925,7 @@ function NodeInspector({
                   disabled={!isTauri() || sfxJob.busy}
                   onClick={() => void generateLineSfx(preset.prompt)}
                 >
-                  {preset.name}
+                  <span aria-hidden="true">{categoryIcon(preset.category)}</span> {preset.name}
                 </button>
               ))}
             </div>

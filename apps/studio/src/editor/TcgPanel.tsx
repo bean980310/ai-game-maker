@@ -40,6 +40,7 @@ import {
 import { confirmAction } from "../lib/dialogs";
 import { exportDeckBundle, exportDeckPreset, importDeckPresets } from "../lib/deckSharing";
 import { exportTcgMatch, importTcgMatch } from "../lib/matchSharing";
+import { playReactionSound } from "../lib/reactionSound";
 import {
   createOnlineRoom,
   joinOnlineRoom,
@@ -98,7 +99,15 @@ export function TcgPanel({
   const [floatingReactions, setFloatingReactions] = useState<
     { id: number; emoji: string; name: string; left: number }[]
   >([]);
+  const [reactionSoundEnabled, setReactionSoundEnabled] = useState(() => {
+    try {
+      return localStorage.getItem("aigm.tcg.reaction-sound.v1") !== "off";
+    } catch {
+      return true;
+    }
+  });
   const reactionIdRef = useRef(0);
+  const reactionSoundRef = useRef(reactionSoundEnabled);
   const onlineRef = useRef<OnlineRoom | null>(null);
   const onlineSinceRef = useRef(0);
   const applyOnlineEventRef = useRef<(event: Record<string, unknown>) => void>(() => {});
@@ -588,6 +597,7 @@ export function TcgPanel({
               typeof entry.event["emoji"] === "string" ? entry.event["emoji"].slice(0, 8) : "";
             if (emoji) {
               setReactions((current) => [...current.slice(-19), { name, emoji, at: entry.at }]);
+              if (reactionSoundRef.current) playReactionSound(emoji);
               const id = (reactionIdRef.current += 1);
               setFloatingReactions((current) => [
                 ...current.slice(-9),
@@ -911,6 +921,10 @@ export function TcgPanel({
   }, [online]);
 
   useEffect(() => {
+    reactionSoundRef.current = reactionSoundEnabled;
+  }, [reactionSoundEnabled]);
+
+  useEffect(() => {
     if (!view || view.status !== "ended" || recordedMatchRef.current) return;
     if (onlineRef.current?.player === "spectator") return;
     recordedMatchRef.current = true;
@@ -1204,6 +1218,22 @@ export function TcgPanel({
               )}
             </div>
           )}
+          <label className="tcg-toggle">
+            <input
+              type="checkbox"
+              checked={reactionSoundEnabled}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setReactionSoundEnabled(enabled);
+                try {
+                  localStorage.setItem("aigm.tcg.reaction-sound.v1", enabled ? "on" : "off");
+                } catch {
+                  // Ignore quota/private mode.
+                }
+              }}
+            />
+            리액션 사운드
+          </label>
           {onlineMessage && <p className="card-note">{onlineMessage}</p>}
           {online && (
             <div className="online-chat">

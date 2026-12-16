@@ -23,6 +23,7 @@ import {
   saveVnSlot,
   selectVnView,
   snapshotVnSaveFromWorld,
+  vnSaveBackupStats,
   vnSaveKey,
   type VnView,
 } from "../src";
@@ -362,6 +363,21 @@ describe("VN save slots", () => {
     const removed = pruneVnSaveBackups("p1", { max: 5, maxAgeDays: 3650 });
     expect(removed).toBeGreaterThan(0);
     expect(listVnSaveBackups("p1").length).toBe(5);
+  });
+
+  it("reports backup statistics", () => {
+    stubStorage();
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const slot = saveVnSlot("p1", "통계", save);
+    createVnSaveBackup("p1", slot);
+    createVnSaveBackup("p1", { ...slot, name: "통계 2", savedAt: save.savedAt + 1 });
+    const stats = vnSaveBackupStats("p1");
+    expect(stats.count).toBe(2);
+    expect(stats.bytes).toBeGreaterThan(0);
+    expect(stats.names.map((entry) => entry.name)).toEqual(["통계", "통계 2"]);
+    expect(stats.oldest).not.toBeNull();
+    expect(stats.newest).not.toBeNull();
   });
 
   it("migrates the legacy single save into a slot", () => {

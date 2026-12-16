@@ -13,6 +13,7 @@ import {
   pruneVnSaveBackups,
   restoreVnSaveBackup,
   saveVnSlot,
+  vnSaveBackupStats,
   selectVnView,
   snapshotVnSaveFromWorld,
   type VnSaveBackup,
@@ -431,6 +432,7 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const backlog = view?.backlog ?? [];
   const visibleBacklog = backlog.slice(-12);
   const hiddenBacklog = backlog.length - visibleBacklog.length;
+  const backupStats = vnSaveBackupStats(project.meta.id);
 
   return (
     <div className="vn-preview">
@@ -641,6 +643,25 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
                     정리
                   </button>
                 </div>
+                {backups.length > 0 && (
+                  <p className="card-note">
+                    {backupStats.count}개 · {(backupStats.bytes / 1024).toFixed(1)} KB
+                    {backupStats.newest !== null &&
+                      ` · 최근 ${new Date(backupStats.newest).toLocaleString("ko-KR", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}`}
+                    {backupStats.oldest !== null &&
+                      ` · 오래된 ${new Date(backupStats.oldest).toLocaleString("ko-KR", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}`}
+                  </p>
+                )}
                 {backups.length === 0 ? (
                   <p className="card-note">자동 백업이 없습니다.</p>
                 ) : (

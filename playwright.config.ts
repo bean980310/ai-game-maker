@@ -15,7 +15,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `pnpm --filter @aigm/studio exec vite --port ${PORT} --strictPort`,
+      command: `pnpm --filter @aigm/studio exec vite --host 127.0.0.1 --port ${PORT} --strictPort`,
       url: `http://127.0.0.1:${PORT}`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
