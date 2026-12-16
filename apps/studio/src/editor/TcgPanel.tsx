@@ -95,6 +95,10 @@ export function TcgPanel({
   const [chatText, setChatText] = useState("");
   const [chatLog, setChatLog] = useState<{ name: string; text: string; at: number }[]>([]);
   const [reactions, setReactions] = useState<{ name: string; emoji: string; at: number }[]>([]);
+  const [floatingReactions, setFloatingReactions] = useState<
+    { id: number; emoji: string; name: string; left: number }[]
+  >([]);
+  const reactionIdRef = useRef(0);
   const onlineRef = useRef<OnlineRoom | null>(null);
   const onlineSinceRef = useRef(0);
   const applyOnlineEventRef = useRef<(event: Record<string, unknown>) => void>(() => {});
@@ -584,6 +588,16 @@ export function TcgPanel({
               typeof entry.event["emoji"] === "string" ? entry.event["emoji"].slice(0, 8) : "";
             if (emoji) {
               setReactions((current) => [...current.slice(-19), { name, emoji, at: entry.at }]);
+              const id = (reactionIdRef.current += 1);
+              setFloatingReactions((current) => [
+                ...current.slice(-9),
+                { id, emoji, name, left: 8 + Math.random() * 84 },
+              ]);
+              window.setTimeout(() => {
+                setFloatingReactions((current) =>
+                  current.filter((reaction) => reaction.id !== id),
+                );
+              }, 2600);
             }
             continue;
           }
@@ -1033,6 +1047,18 @@ export function TcgPanel({
 
   return (
     <div className="tcg-panel">
+      <div className="tcg-reaction-layer" aria-hidden="true">
+        {floatingReactions.map((reaction) => (
+          <span
+            key={reaction.id}
+            className="tcg-floating-reaction"
+            style={{ left: `${reaction.left}%` }}
+            title={reaction.name}
+          >
+            {reaction.emoji}
+          </span>
+        ))}
+      </div>
       <div className="panel-head">
         <div>
           <h2>TCG 데모</h2>

@@ -1,11 +1,12 @@
 import type { Asset, Entity, FlowNode, Project } from "@aigm/schema";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { confirmAction } from "../lib/dialogs";
 import { fetchAssetPreview, isAssetResult } from "../lib/jobs";
 import {
   SFX_CATEGORIES,
   allSfxPresets,
+  categoryColor,
   clearCustomSfxPresets,
   deleteCustomSfxPreset,
   importSfxPresets,
@@ -897,12 +898,27 @@ function NodeInspector({
               </button>
             </div>
             {sfxMessage && <p className="card-note">{sfxMessage}</p>}
+            <div className="sfx-category-chips">
+              {sfxCategories.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  className={`sfx-category-chip${sfxCategory === category ? " active" : ""}`}
+                  style={{ "--sfx-color": categoryColor(category) } as CSSProperties}
+                  onClick={() => setSfxCategory(category)}
+                >
+                  <span className="sfx-category-dot" />
+                  {category}
+                </button>
+              ))}
+            </div>
             <div className="campaign-add sfx-preset-grid">
               {visibleSfxPresets.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
-                  className="ghost-button"
+                  className="ghost-button sfx-preset-button"
+                  style={{ "--sfx-color": categoryColor(preset.category) } as CSSProperties}
                   title={preset.prompt}
                   disabled={!isTauri() || sfxJob.busy}
                   onClick={() => void generateLineSfx(preset.prompt)}

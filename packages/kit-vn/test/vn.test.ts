@@ -3,6 +3,7 @@ import { verifyReplay } from "@aigm/engine";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createVnRuntime,
+  createVnSaveBackup,
   createVnSaveBackupDocument,
   createVnSaveDocument,
   deleteVnSaveBackup,
@@ -17,6 +18,7 @@ import {
   normalizeVnSave,
   parseVnSaveBackupDocument,
   parseVnSaveDocument,
+  pruneVnSaveBackups,
   restoreVnSaveBackup,
   saveVnSlot,
   selectVnView,
@@ -340,7 +342,26 @@ describe("VN save slots", () => {
     const parsed = parseVnSaveBackupDocument(JSON.parse(JSON.stringify(document)));
     expect(parsed).toHaveLength(1);
     expect(importVnSaveBackups("p1", parsed ?? [])).toBe(1);
-    expect(listVnSaveBackups("p1").length).toBe(2);
+    // Same name + savedAt is deduplicated by the retention policy.
+    expect(listVnSaveBackups("p1").length).toBe(1);
+  });
+
+  it("prunes duplicate and excess backups", () => {
+    stubStorage();
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const slot = saveVnSlot("p1", "중복", save);
+    for (let index = 0; index < 25; index += 1) {
+      createVnSaveBackup("p1", {
+        ...slot,
+        name: `중복 ${index}`,
+        savedAt: save.savedAt + index,
+      });
+    }
+    expect(listVnSaveBackups("p1").length).toBeLessThanOrEqual(20);
+    const removed = pruneVnSaveBackups("p1", { max: 5, maxAgeDays: 3650 });
+    expect(removed).toBeGreaterThan(0);
+    expect(listVnSaveBackups("p1").length).toBe(5);
   });
 
   it("migrates the legacy single save into a slot", () => {

@@ -1771,6 +1771,48 @@ body {
   font-size: 9px;
 }
 
+.sfx-category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+
+.sfx-category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-faint);
+  font-family: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.sfx-category-chip.active {
+  border-color: var(--sfx-color);
+  color: var(--text);
+  background: color-mix(in srgb, var(--sfx-color) 12%, transparent);
+}
+
+.sfx-category-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sfx-color);
+}
+
+.sfx-preset-button {
+  border-color: color-mix(in srgb, var(--sfx-color) 45%, var(--line-soft));
+}
+
+.sfx-preset-button:hover:not(:disabled) {
+  border-color: var(--sfx-color);
+}
+
 .inspector-meta-block {
   display: flex;
   flex-direction: column;
@@ -2141,8 +2183,39 @@ body {
 /* ---------- S6 TCG kit ---------- */
 
 .tcg-panel {
+  position: relative;
   max-width: 1200px;
   padding: 18px 20px 40px;
+}
+
+.tcg-reaction-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tcg-floating-reaction {
+  position: absolute;
+  bottom: 80px;
+  font-size: 32px;
+  animation: tcg-reaction-float 2.6s ease-out forwards;
+}
+
+@keyframes tcg-reaction-float {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.7);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-180px) scale(1);
+  }
 }
 
 .tcg-board {

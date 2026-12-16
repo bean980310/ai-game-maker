@@ -10,6 +10,7 @@ import {
   loadVnSaveSlot,
   mergeVnSaveSlots,
   newVnSlotId,
+  pruneVnSaveBackups,
   restoreVnSaveBackup,
   saveVnSlot,
   selectVnView,
@@ -348,6 +349,12 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     }
   };
 
+  const pruneBackups = () => {
+    const removed = pruneVnSaveBackups(project.meta.id);
+    refreshSlots();
+    setSaveMessage(`백업 ${removed}개를 정리했습니다.`);
+  };
+
   const exportSlot = async (slot: VnSaveSlot) => {
     try {
       const path = await exportVnSave(slot.name, slot.save);
@@ -629,6 +636,9 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
                     onClick={() => void importBackups()}
                   >
                     가져오기
+                  </button>
+                  <button type="button" className="ghost-button" onClick={pruneBackups}>
+                    정리
                   </button>
                 </div>
                 {backups.length === 0 ? (

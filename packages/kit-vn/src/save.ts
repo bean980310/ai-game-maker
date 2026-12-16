@@ -455,7 +455,35 @@ export function createVnSaveBackup(projectId: string, slot: VnSaveSlot): VnSaveB
     save: slot.save,
   };
   writeBackups(projectId, [backup, ...readBackups(projectId)]);
+  pruneVnSaveBackups(projectId);
   return backup;
+}
+
+export interface VnSaveBackupPruneOptions {
+  max?: number;
+  maxAgeDays?: number;
+}
+
+/** Removes duplicates, old backups and anything beyond the retention limit. */
+export function pruneVnSaveBackups(
+  projectId: string,
+  options: VnSaveBackupPruneOptions = {},
+): number {
+  const max = options.max ?? MAX_BACKUPS;
+  const maxAgeDays = options.maxAgeDays ?? 30;
+  const cutoff = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
+  const existing = readBackups(projectId);
+  const seen = new Set<string>();
+  const kept = existing
+    .filter((backup) => {
+      const key = `${backup.name}\u0000${backup.savedAt}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return backup.createdAt >= cutoff;
+    })
+    .slice(0, max);
+  writeBackups(projectId, kept);
+  return existing.length - kept.length;
 }
 
 export function listVnSaveBackups(projectId: string): VnSaveBackup[] {
@@ -531,5 +559,6 @@ export function importVnSaveBackups(
 ): number {
   if (backups.length === 0) return 0;
   writeBackups(projectId, [...backups, ...readBackups(projectId)]);
+  pruneVnSaveBackups(projectId);
   return backups.length;
 }

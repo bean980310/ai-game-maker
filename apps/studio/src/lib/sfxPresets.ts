@@ -8,6 +8,27 @@ export interface SfxPreset {
 
 export const SFX_CATEGORIES = ["전체", "UI", "자연", "전투", "감정", "이동", "사용자"] as const;
 
+const BUILTIN_CATEGORY_COLORS: Record<string, string> = {
+  전체: "#8b9bb0",
+  UI: "#7cf5c4",
+  자연: "#6ee7b7",
+  전투: "#f87171",
+  감정: "#fbbf24",
+  이동: "#60a5fa",
+  사용자: "#c084fc",
+};
+
+/** Stable color for a category chip/preset accent. */
+export function categoryColor(category: string): string {
+  const builtin = BUILTIN_CATEGORY_COLORS[category];
+  if (builtin) return builtin;
+  let hash = 0;
+  for (const character of category) {
+    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  }
+  return `hsl(${hash % 360} 70% 65%)`;
+}
+
 export const BUILTIN_SFX_PRESETS: SfxPreset[] = [
   { id: "ui-click", name: "클릭", prompt: "짧은 UI 클릭", category: "UI", builtin: true },
   { id: "ui-confirm", name: "확인", prompt: "밝은 확인 알림", category: "UI", builtin: true },

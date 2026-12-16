@@ -383,6 +383,7 @@ test.describe("VN story tools", () => {
     await expect(page.getByLabel("SFX 정렬")).toHaveValue("name");
     await page.getByLabel("SFX 정렬").selectOption("category");
     await expect(page.getByLabel("SFX 정렬")).toHaveValue("category");
+    await expect(page.locator(".sfx-category-chip").first()).toBeVisible();
 
     await page.getByPlaceholder("효과음 설명").fill("테스트 효과");
     await page.getByLabel("프리셋 카테고리").fill("테스트");
@@ -468,6 +469,9 @@ test.describe("VN story tools", () => {
     await expect(page.locator(".vn-save-backups")).toContainText("백업 테스트");
     await expect(
       page.locator(".vn-save-backups").getByRole("button", { name: "내보내기", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.locator(".vn-save-backups").getByRole("button", { name: "정리", exact: true }),
     ).toBeVisible();
     await page
       .locator(".vn-save-backups")
