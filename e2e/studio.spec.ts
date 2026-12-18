@@ -138,6 +138,28 @@ test.describe("TCG online", () => {
     await expect(page.getByRole("button", { name: "방 만들기", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "관전", exact: true })).toBeVisible();
     await expect(page.getByLabel("리액션 사운드")).toBeVisible();
+    const volume = page.getByLabel("리액션 볼륨");
+    await expect(volume).toBeVisible();
+    await expect(volume).toHaveValue("0.6");
+    await volume.fill("0.25");
+    await expect(volume).toHaveValue("0.25");
+    await expect(page.locator(".online-panel")).toContainText("25%");
+
+    const reactionSet = page.getByLabel("리액션 이모지 세트");
+    await expect(reactionSet).toHaveValue("classic");
+    await reactionSet.selectOption("battle");
+    await expect(page.locator(".online-panel")).toContainText("⚔️ 🛡️ 💥 🔥 👊");
+    expect(await page.evaluate(() => localStorage.getItem("aigm.tcg.reaction-set.v1"))).toBe(
+      "battle",
+    );
+
+    await page.getByLabel("사용자 세트 이름").fill("동물");
+    await page.getByLabel("사용자 세트 이모지").fill("🐱 🐶 🐼");
+    await page.getByRole("button", { name: "세트 저장", exact: true }).click();
+    await expect(page.locator(".online-panel")).toContainText("🐱 🐶 🐼");
+    await expect(page.locator(".online-panel")).toContainText("세트 저장됨 · 동물");
+    await page.getByRole("button", { name: "세트 삭제", exact: true }).click();
+    await expect(page.locator(".online-panel")).toContainText("👍 👏 😮 🔥 😂");
   });
 });
 
@@ -388,16 +410,34 @@ test.describe("VN story tools", () => {
 
     await page.getByPlaceholder("효과음 설명").fill("테스트 효과");
     await page.getByLabel("프리셋 카테고리").fill("테스트");
+    await page.getByLabel("프리셋 태그").fill("전투, 보스");
     await page.getByRole("button", { name: "프리셋 저장", exact: true }).click();
     await expect(page.getByLabel("SFX 카테고리")).toHaveValue("테스트");
     await expect(page.locator(".sfx-preset-grid")).toContainText("테스트 효과");
+    await page.getByLabel("카테고리 아이콘").selectOption("🔥");
+    await expect(page.locator(".sfx-category-chip", { hasText: "테스트" })).toContainText("🔥");
+    await expect(page.locator(".sfx-tag-chips")).toContainText("#보스");
+    await page.locator(".sfx-tag-chips").getByRole("button", { name: "#보스" }).click();
+    await expect(page.locator(".sfx-preset-grid")).toContainText("테스트 효과");
+    await page.locator(".sfx-tag-chips").getByRole("button", { name: "전체 태그" }).click();
+
+    await page.getByLabel("일괄 선택 테스트 효과").check();
+    await page.getByLabel("일괄 태그").fill("공용");
+    await page.getByRole("button", { name: "태그 추가", exact: true }).click();
+    await expect(page.locator(".sfx-tag-chips")).toContainText("#공용");
+    await page.getByRole("button", { name: "태그 제거", exact: true }).click();
+    await expect(page.locator(".sfx-tag-chips")).not.toContainText("#공용");
+    await page.getByRole("button", { name: "태그 비우기", exact: true }).click();
+    await expect(page.locator(".sfx-tag-chips")).toHaveCount(0);
 
     await page.getByLabel("사용자 프리셋").selectOption({ label: "테스트 효과" });
     await page.getByPlaceholder("효과음 설명").fill("수정된 효과");
     await page.getByLabel("프리셋 카테고리").fill("수정 카테고리");
+    await page.getByLabel("프리셋 태그").fill("수정 태그");
     await page.getByRole("button", { name: "프리셋 저장", exact: true }).click();
     await expect(page.getByLabel("SFX 카테고리")).toHaveValue("수정 카테고리");
     await expect(page.locator(".sfx-preset-grid")).toContainText("수정된 효과");
+    await expect(page.locator(".sfx-tag-chips")).toContainText("#수정 태그");
 
     await page.getByRole("button", { name: "삭제", exact: true }).click();
     await expect(page.locator(".sfx-preset-grid")).not.toContainText("수정된 효과");
@@ -469,6 +509,32 @@ test.describe("VN story tools", () => {
     await page.getByRole("button", { name: /백업 \(/ }).click();
     await expect(page.locator(".vn-save-backups")).toContainText("백업 테스트");
     await expect(page.locator(".vn-save-backups")).toContainText("KB");
+    await page.getByLabel("백업 검색").fill("없는 이름");
+    await expect(page.locator(".vn-save-backups")).toContainText(
+      "조건에 맞는 백업이 없습니다.",
+    );
+    await page.getByLabel("백업 검색").fill("백업");
+    await expect(page.locator(".vn-save-backups")).toContainText("백업 테스트");
+    await page.getByLabel("백업 기간").selectOption("7");
+    await expect(page.locator(".vn-save-backups")).toContainText("백업 테스트");
+    await page.getByLabel("백업 시작일").fill("2099-01-01");
+    await expect(page.locator(".vn-save-backups")).toContainText(
+      "조건에 맞는 백업이 없습니다.",
+    );
+    await page.getByLabel("백업 시작일").fill("2000-01-01");
+    await expect(page.locator(".vn-save-backups")).toContainText("백업 테스트");
+    await page.getByLabel("백업 종료일").fill("2000-01-01");
+    await expect(page.locator(".vn-save-backups")).toContainText(
+      "조건에 맞는 백업이 없습니다.",
+    );
+    await page
+      .locator(".vn-save-backups")
+      .getByRole("button", { name: "필터 초기화", exact: true })
+      .click();
+    await expect(page.getByLabel("백업 검색")).toHaveValue("");
+    await expect(page.getByLabel("백업 기간")).toHaveValue("all");
+    await expect(page.getByLabel("백업 시작일")).toHaveValue("");
+    await expect(page.getByLabel("백업 종료일")).toHaveValue("");
     await expect(
       page.locator(".vn-save-backups").getByRole("button", { name: "내보내기", exact: true }),
     ).toBeVisible();
@@ -477,9 +543,19 @@ test.describe("VN story tools", () => {
     ).toBeVisible();
     await page
       .locator(".vn-save-backups")
+      .getByRole("button", { name: "이름 변경", exact: true })
+      .click();
+    await page.getByLabel("백업 이름").fill("백업 이름 변경");
+    await page
+      .locator(".vn-save-backups")
+      .getByRole("button", { name: "저장", exact: true })
+      .click();
+    await expect(page.locator(".vn-save-backups")).toContainText("백업 이름 변경");
+    await page
+      .locator(".vn-save-backups")
       .getByRole("button", { name: "복원", exact: true })
       .click();
-    await expect(page.locator(".vn-save-slots")).toContainText("복원 · 백업 테스트");
+    await expect(page.locator(".vn-save-slots")).toContainText("복원 · 백업 이름 변경");
   });
 });
 

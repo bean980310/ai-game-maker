@@ -4,6 +4,7 @@ import {
   createVnRuntime,
   deleteVnSaveSlot,
   deleteVnSaveBackup,
+  filterVnSaveBackups,
   importVnSaveBackups,
   listVnSaveBackups,
   listVnSaveSlots,
@@ -11,9 +12,10 @@ import {
   mergeVnSaveSlots,
   newVnSlotId,
   pruneVnSaveBackups,
+  renameVnSaveBackup,
   restoreVnSaveBackup,
   saveVnSlot,
-  vnSaveBackupStats,
+  vnSaveBackupStatsFromBackups,
   selectVnView,
   snapshotVnSaveFromWorld,
   type VnSaveBackup,
@@ -43,6 +45,12 @@ const STATUS_LABEL: Record<VnView["status"], string> = {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function dateBoundary(value: string, endOfDay: boolean): number | null {
+  if (!value) return null;
+  const time = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00"}`).getTime();
+  return Number.isFinite(time) ? time : null;
 }
 
 export interface VnPreviewProps {
@@ -77,6 +85,12 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     listVnSaveBackups(project.meta.id),
   );
   const [showBackups, setShowBackups] = useState(false);
+  const [renamingBackupId, setRenamingBackupId] = useState<string | null>(null);
+  const [renameBackupText, setRenameBackupText] = useState("");
+  const [backupQuery, setBackupQuery] = useState("");
+  const [backupPeriod, setBackupPeriod] = useState<"all" | "7" | "30" | "90">("all");
+  const [backupFromDate, setBackupFromDate] = useState("");
+  const [backupToDate, setBackupToDate] = useState("");
   const [conflictResolution, setConflictResolution] = useState<VnSaveConflictResolution>(() => {
     try {
       const value = localStorage.getItem("aigm.vn.save-conflict.v1");
@@ -329,6 +343,27 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     setSaveMessage("백업을 삭제했습니다.");
   };
 
+  const startRenameBackup = (backup: VnSaveBackup) => {
+    setRenamingBackupId(backup.id);
+    setRenameBackupText(backup.name);
+  };
+
+  const cancelRenameBackup = () => {
+    setRenamingBackupId(null);
+    setRenameBackupText("");
+  };
+
+  const commitRenameBackup = (backup: VnSaveBackup) => {
+    const updated = renameVnSaveBackup(project.meta.id, backup.id, renameBackupText);
+    if (!updated) {
+      setSaveMessage("백업 이름을 입력하세요.");
+      return;
+    }
+    refreshSlots();
+    cancelRenameBackup();
+    setSaveMessage(`이름 변경됨 · ${updated.name}`);
+  };
+
   const exportBackups = async () => {
     try {
       const path = await exportVnBackups(backups);
@@ -432,7 +467,18 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
   const backlog = view?.backlog ?? [];
   const visibleBacklog = backlog.slice(-12);
   const hiddenBacklog = backlog.length - visibleBacklog.length;
-  const backupStats = vnSaveBackupStats(project.meta.id);
+  const filteredBackups = filterVnSaveBackups(backups, {
+    query: backupQuery,
+    maxAgeDays: backupPeriod === "all" ? null : Number(backupPeriod),
+    from: dateBoundary(backupFromDate, false),
+    to: dateBoundary(backupToDate, true),
+  });
+  const backupStats = vnSaveBackupStatsFromBackups(filteredBackups);
+  const backupFilterActive =
+    backupQuery.trim().length > 0 ||
+    backupPeriod !== "all" ||
+    backupFromDate.length > 0 ||
+    backupToDate.length > 0;
 
   return (
     <div className="vn-preview">
@@ -643,9 +689,61 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
                     정리
                   </button>
                 </div>
+                <div className="campaign-add">
+                  <input
+                    className="text-input"
+                    aria-label="백업 검색"
+                    placeholder="백업 이름 검색"
+                    value={backupQuery}
+                    onChange={(event) => setBackupQuery(event.target.value)}
+                  />
+                  <select
+                    className="select-input"
+                    aria-label="백업 기간"
+                    value={backupPeriod}
+                    onChange={(event) =>
+                      setBackupPeriod(event.target.value as "all" | "7" | "30" | "90")
+                    }
+                  >
+                    <option value="all">전체 기간</option>
+                    <option value="7">최근 7일</option>
+                    <option value="30">최근 30일</option>
+                    <option value="90">최근 90일</option>
+                  </select>
+                  <input
+                    className="text-input"
+                    type="date"
+                    aria-label="백업 시작일"
+                    value={backupFromDate}
+                    onChange={(event) => setBackupFromDate(event.target.value)}
+                  />
+                  <input
+                    className="text-input"
+                    type="date"
+                    aria-label="백업 종료일"
+                    value={backupToDate}
+                    onChange={(event) => setBackupToDate(event.target.value)}
+                  />
+                  {backupFilterActive && (
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => {
+                        setBackupQuery("");
+                        setBackupPeriod("all");
+                        setBackupFromDate("");
+                        setBackupToDate("");
+                      }}
+                    >
+                      필터 초기화
+                    </button>
+                  )}
+                </div>
                 {backups.length > 0 && (
                   <p className="card-note">
-                    {backupStats.count}개 · {(backupStats.bytes / 1024).toFixed(1)} KB
+                    {backupStats.count}
+                    {backupFilterActive ? `/${backups.length}` : ""}개 ·{" "}
+                    {(backupStats.bytes / 1024).toFixed(1)} KB
                     {backupStats.newest !== null &&
                       ` · 최근 ${new Date(backupStats.newest).toLocaleString("ko-KR", {
                         month: "short",
@@ -664,35 +762,75 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
                 )}
                 {backups.length === 0 ? (
                   <p className="card-note">자동 백업이 없습니다.</p>
+                ) : filteredBackups.length === 0 ? (
+                  <p className="card-note">조건에 맞는 백업이 없습니다.</p>
                 ) : (
                   <ul className="manifest-list">
-                    {backups.map((backup) => (
+                    {filteredBackups.map((backup) => (
                       <li key={backup.id}>
-                        <strong>{backup.name}</strong>
-                        <span>
-                          {new Date(backup.createdAt).toLocaleString("ko-KR", {
-                            month: "short",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                        <div className="manifest-actions">
-                          <button
-                            type="button"
-                            className="ghost-button"
-                            onClick={() => restoreBackup(backup)}
-                          >
-                            복원
-                          </button>
-                          <button
-                            type="button"
-                            className="ghost-button"
-                            onClick={() => removeBackup(backup)}
-                          >
-                            삭제
-                          </button>
-                        </div>
+                        {renamingBackupId === backup.id ? (
+                          <div className="campaign-add">
+                            <input
+                              className="text-input"
+                              aria-label="백업 이름"
+                              value={renameBackupText}
+                              onChange={(event) => setRenameBackupText(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") commitRenameBackup(backup);
+                                if (event.key === "Escape") cancelRenameBackup();
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={() => commitRenameBackup(backup)}
+                            >
+                              저장
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={cancelRenameBackup}
+                            >
+                              취소
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <strong>{backup.name}</strong>
+                            <span>
+                              {new Date(backup.createdAt).toLocaleString("ko-KR", {
+                                month: "short",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                            <div className="manifest-actions">
+                              <button
+                                type="button"
+                                className="ghost-button"
+                                onClick={() => restoreBackup(backup)}
+                              >
+                                복원
+                              </button>
+                              <button
+                                type="button"
+                                className="ghost-button"
+                                onClick={() => startRenameBackup(backup)}
+                              >
+                                이름 변경
+                              </button>
+                              <button
+                                type="button"
+                                className="ghost-button"
+                                onClick={() => removeBackup(backup)}
+                              >
+                                삭제
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>

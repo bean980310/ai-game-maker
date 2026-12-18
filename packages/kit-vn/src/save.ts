@@ -490,6 +490,37 @@ export function listVnSaveBackups(projectId: string): VnSaveBackup[] {
   return readBackups(projectId);
 }
 
+export interface VnSaveBackupFilter {
+  query?: string;
+  maxAgeDays?: number | null;
+  from?: number | null;
+  to?: number | null;
+  now?: number;
+}
+
+/** Filters backups by name substring, creation age and/or explicit date range. */
+export function filterVnSaveBackups(
+  backups: readonly VnSaveBackup[],
+  filter: VnSaveBackupFilter = {},
+): VnSaveBackup[] {
+  const query = filter.query?.trim().toLowerCase() ?? "";
+  const maxAgeDays = filter.maxAgeDays ?? null;
+  const cutoff =
+    maxAgeDays !== null && Number.isFinite(maxAgeDays)
+      ? (filter.now ?? Date.now()) - Math.max(0, maxAgeDays) * 24 * 60 * 60 * 1000
+      : null;
+  const from =
+    typeof filter.from === "number" && Number.isFinite(filter.from) ? filter.from : null;
+  const to = typeof filter.to === "number" && Number.isFinite(filter.to) ? filter.to : null;
+  return backups.filter((backup) => {
+    if (query && !backup.name.toLowerCase().includes(query)) return false;
+    if (cutoff !== null && backup.createdAt < cutoff) return false;
+    if (from !== null && backup.createdAt < from) return false;
+    if (to !== null && backup.createdAt > to) return false;
+    return true;
+  });
+}
+
 export interface VnSaveBackupStats {
   count: number;
   bytes: number;
@@ -498,8 +529,9 @@ export interface VnSaveBackupStats {
   names: { name: string; count: number }[];
 }
 
-export function vnSaveBackupStats(projectId: string): VnSaveBackupStats {
-  const backups = readBackups(projectId);
+export function vnSaveBackupStatsFromBackups(
+  backups: readonly VnSaveBackup[],
+): VnSaveBackupStats {
   const names = new Map<string, number>();
   for (const backup of backups) {
     names.set(backup.name, (names.get(backup.name) ?? 0) + 1);
@@ -515,6 +547,10 @@ export function vnSaveBackupStats(projectId: string): VnSaveBackupStats {
   };
 }
 
+export function vnSaveBackupStats(projectId: string): VnSaveBackupStats {
+  return vnSaveBackupStatsFromBackups(readBackups(projectId));
+}
+
 export function restoreVnSaveBackup(projectId: string, backupId: string): VnSaveSlot | null {
   const backup = readBackups(projectId).find((entry) => entry.id === backupId);
   if (!backup) return null;
@@ -526,6 +562,23 @@ export function deleteVnSaveBackup(projectId: string, backupId: string): void {
     projectId,
     readBackups(projectId).filter((entry) => entry.id !== backupId),
   );
+}
+
+export function renameVnSaveBackup(
+  projectId: string,
+  backupId: string,
+  name: string,
+): VnSaveBackup | null {
+  const trimmed = name.trim().slice(0, 60);
+  if (!trimmed) return null;
+  const backups = readBackups(projectId);
+  const index = backups.findIndex((entry) => entry.id === backupId);
+  const current = backups[index];
+  if (!current) return null;
+  const updated: VnSaveBackup = { ...current, name: trimmed };
+  backups[index] = updated;
+  writeBackups(projectId, backups);
+  return updated;
 }
 
 export const VN_BACKUP_DOCUMENT_FORMAT = "aigm-vn-save-backups";

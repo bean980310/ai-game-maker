@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 29 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 32 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -723,6 +723,45 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 24 · kit-tcg 39 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
 
+## Production Beta · Sprint 30 (볼륨 & 편집)
+
+- **TCG 리액션 볼륨**: 리액션 사운드의 볼륨을 0~100% 슬라이더로 조절하고
+  localStorage에 저장합니다. 사운드가 꺼져 있으면 슬라이더도 비활성화됩니다.
+- **VN 백업 이름 변경**: 자동 백업 목록에서 `이름 변경`으로 인라인 편집합니다.
+  빈 이름은 거부하며, 이름을 바꿔도 저장 데이터와 시각은 유지됩니다.
+- **SFX 카테고리 아이콘 선택**: 카테고리별 아이콘을 선택하거나 기본값으로 되돌릴 수
+  있으며, 선택은 localStorage에 저장되어 카테고리 칩과 프리셋 버튼에 반영됩니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 25 · kit-tcg 39 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
+
+## Production Beta · Sprint 31 (리액션 세트 & 검색)
+
+- **TCG 리액션 이모지 세트**: 온라인 패널에서 `기본/응원/웃음/전투` 세트를 선택하고
+  localStorage에 저장합니다. 선택한 이모지는 리액션 버튼과 플로팅 애니메이션에
+  반영되고, WebAudio 블립은 이모지별 주파수를 사용하며 알 수 없는 이모지는 기본
+  주파수로 폴백합니다.
+- **VN 백업 검색**: 백업 목록을 이름 부분 검색과 기간(`전체/7일/30일/90일`)으로
+  필터링하고, 통계(개수/크기/최근·오래된 시각)를 필터 결과 기준으로 표시합니다.
+  `필터 초기화`로 전체 목록으로 되돌립니다.
+- **SFX 프리셋 태그**: 사용자 프리셋에 쉼표로 구분된 태그(최대 8개, 각 20자)를
+  저장하고 태그 칩으로 필터링합니다. 태그는 `aigm-sfx-presets` 내보내기/가져오기에도
+  포함됩니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 26 · kit-tcg 39 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
+
+## Production Beta · Sprint 32 (사용자 정의 & 범위)
+
+- **TCG 사용자 리액션 세트**: 이름과 이모지(최대 5개)로 사용자 리액션 세트를 만들어
+  localStorage에 저장하고 선택/삭제합니다. 최대 10개까지 보관하며 중복 이모지를
+  정리합니다.
+- **VN 백업 날짜 범위 직접 선택**: 백업 시작일/종료일(`type="date"`)을 지정해
+  생성 시각 기준으로 필터링합니다. 기간 프리셋, 이름 검색과 함께 적용되며
+  `필터 초기화`로 모두 해제합니다.
+- **SFX 태그 일괄 편집**: 사용자 프리셋을 여러 개 선택해 태그를 한 번에
+  추가/제거/비울 수 있습니다. 변경 결과는 태그 칩과 공유 문서에 즉시 반영됩니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 26 · kit-tcg 39 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -1211,6 +1250,27 @@ Production Beta Sprint 29:
 - [x] SFX 카테고리 아이콘 (내장 고정, 사용자 해시)
 - [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 24 · kit-tcg 39 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
 
+Production Beta Sprint 30:
+
+- [x] TCG 리액션 볼륨 슬라이더 (0~100%, localStorage 저장)
+- [x] VN 백업 이름 변경 (인라인 편집, 빈 이름 거부)
+- [x] SFX 카테고리 아이콘 선택 (카테고리별 저장/기본값 복원)
+- [x] 테스트: engine 13 · schema 7 · project 43 · kit-vn 25 · kit-tcg 39 · kit-trpg 11 · kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
+
+Production Beta Sprint 31:
+
+- [x] TCG 리액션 이모지 세트 선택/저장 (기본/응원/웃음/전투)
+- [x] VN 백업 이름/기간 검색 필터 + 필터 기준 통계
+- [x] SFX 사용자 프리셋 태그 및 태그 필터 (공유 문서 포함)
+- [x] 테스트: kit-vn 필터 단위 테스트 + E2E 검증
+
+Production Beta Sprint 32:
+
+- [x] TCG 사용자 리액션 세트 생성/선택/삭제 (최대 10개, 이모지 5개)
+- [x] VN 백업 시작일/종료일 직접 선택 필터
+- [x] SFX 태그 일괄 추가/제거/비우기
+- [x] 테스트: kit-vn 날짜 범위 단위 테스트 + E2E 검증
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -1222,4 +1282,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 30 — TCG 리액션 볼륨, VN 백업 이름 변경, SFX 카테고리 아이콘 선택.
+- 다음: Sprint 33 — TCG 사용자 세트 편집, VN 백업 날짜 오류 안내, SFX 태그 자동완성.

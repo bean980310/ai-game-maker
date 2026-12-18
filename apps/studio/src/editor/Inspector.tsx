@@ -5,14 +5,18 @@ import { confirmAction } from "../lib/dialogs";
 import { fetchAssetPreview, isAssetResult } from "../lib/jobs";
 import {
   SFX_CATEGORIES,
+  SFX_ICON_CHOICES,
   allSfxPresets,
   categoryColor,
   categoryIcon,
   clearCustomSfxPresets,
   deleteCustomSfxPreset,
   importSfxPresets,
+  loadSfxCategoryIcons,
   saveCustomSfxPreset,
+  saveSfxCategoryIcon,
   updateCustomSfxPreset,
+  updateCustomSfxPresetTags,
 } from "../lib/sfxPresets";
 import {
   exportSfxPresets,
@@ -508,10 +512,17 @@ function NodeInspector({
   const [sfxPrompt, setSfxPrompt] = useState("");
   const [sfxPresets, setSfxPresets] = useState(() => allSfxPresets());
   const [sfxCategory, setSfxCategory] = useState("전체");
+  const [sfxCategoryIcons, setSfxCategoryIcons] = useState<Record<string, string>>(() =>
+    loadSfxCategoryIcons(),
+  );
   const [sfxSort, setSfxSort] = useState<"name" | "category">("name");
+  const [sfxTag, setSfxTag] = useState("전체");
   const [sfxMessage, setSfxMessage] = useState<string | null>(null);
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
   const [editingCategory, setEditingCategory] = useState("사용자");
+  const [editingTags, setEditingTags] = useState("");
+  const [bulkPresetIds, setBulkPresetIds] = useState<string[]>([]);
+  const [bulkTags, setBulkTags] = useState("");
   const update = (mutate: (node: FlowNode) => void, key?: string) =>
     onUpdate((draft) => {
       const flow = draft.flows.find((candidate) => candidate.id === flowId);
@@ -619,13 +630,21 @@ function NodeInspector({
 
   const saveSfxPreset = () => {
     const preset = editingPresetId
-      ? updateCustomSfxPreset(editingPresetId, sfxPrompt, sfxPrompt, editingCategory)
-      : saveCustomSfxPreset(sfxPrompt, sfxPrompt, editingCategory);
+      ? updateCustomSfxPreset(
+          editingPresetId,
+          sfxPrompt,
+          sfxPrompt,
+          editingCategory,
+          editingTags,
+        )
+      : saveCustomSfxPreset(sfxPrompt, sfxPrompt, editingCategory, editingTags);
     if (!preset) return;
     setSfxPresets(allSfxPresets());
     setSfxCategory(preset.category);
+    setSfxTag("전체");
     setEditingPresetId(preset.id);
     setEditingCategory(preset.category);
+    setEditingTags((preset.tags ?? []).join(", "));
     setSfxMessage(editingPresetId ? "프리셋을 수정했습니다." : "프리셋을 저장했습니다.");
   };
 
@@ -633,8 +652,10 @@ function NodeInspector({
     if (!editingPresetId) return;
     deleteCustomSfxPreset(editingPresetId);
     setSfxPresets(allSfxPresets());
+    setSfxTag("전체");
     setEditingPresetId(null);
     setEditingCategory("사용자");
+    setEditingTags("");
     setSfxPrompt("");
     setSfxMessage("프리셋을 삭제했습니다.");
   };
@@ -642,6 +663,7 @@ function NodeInspector({
   const newSfxPreset = () => {
     setEditingPresetId(null);
     setEditingCategory("사용자");
+    setEditingTags("");
     setSfxPrompt("");
     setSfxMessage(null);
   };
@@ -650,8 +672,10 @@ function NodeInspector({
     clearCustomSfxPresets();
     setSfxPresets(allSfxPresets());
     setSfxCategory("전체");
+    setSfxTag("전체");
     setEditingPresetId(null);
     setEditingCategory("사용자");
+    setEditingTags("");
     setSfxMessage("사용자 프리셋을 초기화했습니다.");
   };
 
@@ -671,10 +695,38 @@ function NodeInspector({
       importSfxPresets(presets);
       setSfxPresets(allSfxPresets());
       setSfxCategory("사용자");
+      setSfxTag("전체");
       setSfxMessage(`${presets.length}개 프리셋을 가져왔습니다.`);
     } catch (error) {
       setSfxMessage(error instanceof Error ? error.message : String(error));
     }
+  };
+
+  const changeCategoryIcon = (icon: string) => {
+    if (sfxCategory === "전체") return;
+    saveSfxCategoryIcon(sfxCategory, icon);
+    setSfxCategoryIcons(loadSfxCategoryIcons());
+    setSfxMessage(
+      icon ? `카테고리 아이콘을 변경했습니다: ${icon}` : "기본 아이콘으로 되돌렸습니다.",
+    );
+  };
+
+  const applyBulkTags = (mode: "add" | "remove" | "replace") => {
+    if (bulkPresetIds.length === 0) return;
+    const changed = updateCustomSfxPresetTags(
+      bulkPresetIds,
+      mode === "replace" ? "" : bulkTags,
+      mode,
+    );
+    const nextPresets = allSfxPresets();
+    setSfxPresets(nextPresets);
+    setSfxTag("전체");
+    const editing = editingPresetId
+      ? nextPresets.find((preset) => preset.id === editingPresetId)
+      : null;
+    if (editing) setEditingTags((editing.tags ?? []).join(", "));
+    const label = mode === "add" ? "추가" : mode === "remove" ? "제거" : "비우기";
+    setSfxMessage(`태그 ${label}: ${changed}개 프리셋 변경`);
   };
 
   const builtinCategories: string[] = SFX_CATEGORIES.filter((category) => category !== "전체");
@@ -682,8 +734,12 @@ function NodeInspector({
     .filter((category) => !builtinCategories.includes(category))
     .sort((left, right) => left.localeCompare(right));
   const sfxCategories = ["전체", ...builtinCategories, ...customCategories];
+  const sfxTags = [...new Set(sfxPresets.flatMap((preset) => preset.tags ?? []))].sort(
+    (left, right) => left.localeCompare(right),
+  );
   const visibleSfxPresets = sfxPresets
     .filter((preset) => sfxCategory === "전체" || preset.category === sfxCategory)
+    .filter((preset) => sfxTag === "전체" || (preset.tags ?? []).includes(sfxTag))
     .sort((left, right) =>
       sfxSort === "category"
         ? left.category.localeCompare(right.category) || left.name.localeCompare(right.name)
@@ -819,6 +875,8 @@ function NodeInspector({
                   const preset = sfxPresets.find((entry) => entry.id === event.target.value);
                   setEditingPresetId(preset?.id ?? null);
                   setSfxPrompt(preset?.prompt ?? "");
+                  setEditingCategory(preset?.category ?? "사용자");
+                  setEditingTags((preset?.tags ?? []).join(", "));
                 }}
               >
                 <option value="">새 프리셋</option>
@@ -837,6 +895,13 @@ function NodeInspector({
                 placeholder="카테고리"
                 value={editingCategory}
                 onChange={(event) => setEditingCategory(event.target.value)}
+              />
+              <input
+                className="text-input"
+                aria-label="프리셋 태그"
+                placeholder="태그, 태그"
+                value={editingTags}
+                onChange={(event) => setEditingTags(event.target.value)}
               />
               <button type="button" className="ghost-button" onClick={newSfxPreset}>
                 새 프리셋
@@ -872,6 +937,20 @@ function NodeInspector({
                 <option value="name">이름순</option>
                 <option value="category">카테고리순</option>
               </select>
+              <select
+                className="select-input"
+                aria-label="카테고리 아이콘"
+                value={sfxCategoryIcons[sfxCategory] ?? ""}
+                disabled={sfxCategory === "전체"}
+                onChange={(event) => changeCategoryIcon(event.target.value)}
+              >
+                <option value="">기본값 {categoryIcon(sfxCategory, {})}</option>
+                {SFX_ICON_CHOICES.map((icon) => (
+                  <option key={icon} value={icon}>
+                    {icon}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
                 className="ghost-button"
@@ -899,6 +978,66 @@ function NodeInspector({
               </button>
             </div>
             {sfxMessage && <p className="card-note">{sfxMessage}</p>}
+            {sfxPresets.some((preset) => !preset.builtin) && (
+              <div className="sfx-bulk-tags">
+                <div className="inspector-hint">태그 일괄 편집</div>
+                <div className="sfx-bulk-presets">
+                  {sfxPresets
+                    .filter((preset) => !preset.builtin)
+                    .sort((left, right) => left.name.localeCompare(right.name))
+                    .map((preset) => (
+                      <label key={preset.id} className="sfx-bulk-preset">
+                        <input
+                          type="checkbox"
+                          aria-label={`일괄 선택 ${preset.name}`}
+                          checked={bulkPresetIds.includes(preset.id)}
+                          onChange={(event) => {
+                            setBulkPresetIds((current) =>
+                              event.target.checked
+                                ? [...new Set([...current, preset.id])]
+                                : current.filter((id) => id !== preset.id),
+                            );
+                          }}
+                        />
+                        {preset.name}
+                      </label>
+                    ))}
+                </div>
+                <div className="campaign-add">
+                  <input
+                    className="text-input"
+                    aria-label="일괄 태그"
+                    placeholder="태그, 태그"
+                    value={bulkTags}
+                    onChange={(event) => setBulkTags(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    disabled={bulkPresetIds.length === 0 || !bulkTags.trim()}
+                    onClick={() => applyBulkTags("add")}
+                  >
+                    태그 추가
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    disabled={bulkPresetIds.length === 0 || !bulkTags.trim()}
+                    onClick={() => applyBulkTags("remove")}
+                  >
+                    태그 제거
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    disabled={bulkPresetIds.length === 0}
+                    onClick={() => applyBulkTags("replace")}
+                  >
+                    태그 비우기
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="sfx-category-chips">
               {sfxCategories.map((category) => (
                 <button
@@ -909,11 +1048,34 @@ function NodeInspector({
                   onClick={() => setSfxCategory(category)}
                 >
                   <span className="sfx-category-dot" />
-                  <span aria-hidden="true">{categoryIcon(category)}</span>
+                  <span aria-hidden="true">{categoryIcon(category, sfxCategoryIcons)}</span>
                   {category}
                 </button>
               ))}
             </div>
+            {sfxTags.length > 0 && (
+              <div className="sfx-category-chips sfx-tag-chips">
+                <button
+                  type="button"
+                  className={`sfx-category-chip${sfxTag === "전체" ? " active" : ""}`}
+                  style={{ "--sfx-color": categoryColor("사용자") } as CSSProperties}
+                  onClick={() => setSfxTag("전체")}
+                >
+                  전체 태그
+                </button>
+                {sfxTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`sfx-category-chip${sfxTag === tag ? " active" : ""}`}
+                    style={{ "--sfx-color": categoryColor("사용자") } as CSSProperties}
+                    onClick={() => setSfxTag(tag)}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="campaign-add sfx-preset-grid">
               {visibleSfxPresets.map((preset) => (
                 <button
@@ -925,7 +1087,10 @@ function NodeInspector({
                   disabled={!isTauri() || sfxJob.busy}
                   onClick={() => void generateLineSfx(preset.prompt)}
                 >
-                  <span aria-hidden="true">{categoryIcon(preset.category)}</span> {preset.name}
+                  <span aria-hidden="true">
+                    {categoryIcon(preset.category, sfxCategoryIcons)}
+                  </span>{" "}
+                  {preset.name}
                 </button>
               ))}
             </div>

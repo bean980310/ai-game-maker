@@ -1813,6 +1813,35 @@ body {
   border-color: var(--sfx-color);
 }
 
+.sfx-bulk-tags {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 8px;
+}
+
+.sfx-bulk-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  max-height: 80px;
+  overflow-y: auto;
+  margin-bottom: 4px;
+}
+
+.sfx-bulk-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.sfx-bulk-preset input {
+  accent-color: var(--accent);
+}
+
 .inspector-meta-block {
   display: flex;
   flex-direction: column;
@@ -2827,6 +2856,11 @@ body {
 }
 
 .tcg-toggle input {
+  accent-color: var(--accent);
+}
+
+.tcg-reaction-volume input[type="range"] {
+  width: 96px;
   accent-color: var(--accent);
 }
 

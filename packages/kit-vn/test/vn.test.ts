@@ -8,6 +8,7 @@ import {
   createVnSaveDocument,
   deleteVnSaveBackup,
   deleteVnSaveSlot,
+  filterVnSaveBackups,
   getVnResource,
   lintVnProject,
   importVnSaveBackups,
@@ -19,11 +20,13 @@ import {
   parseVnSaveBackupDocument,
   parseVnSaveDocument,
   pruneVnSaveBackups,
+  renameVnSaveBackup,
   restoreVnSaveBackup,
   saveVnSlot,
   selectVnView,
   snapshotVnSaveFromWorld,
   vnSaveBackupStats,
+  vnSaveBackupStatsFromBackups,
   vnSaveKey,
   type VnView,
 } from "../src";
@@ -378,6 +381,63 @@ describe("VN save slots", () => {
     expect(stats.names.map((entry) => entry.name)).toEqual(["통계", "통계 2"]);
     expect(stats.oldest).not.toBeNull();
     expect(stats.newest).not.toBeNull();
+  });
+
+  it("filters backups by name and age", () => {
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const recent = {
+      id: "b1",
+      name: "별빛 백업",
+      savedAt: 1000,
+      createdAt: 1_000_000,
+      save,
+    };
+    const old = {
+      id: "b2",
+      name: "오래된 백업",
+      savedAt: 1000,
+      createdAt: 1_000,
+      save,
+    };
+    const backups = [recent, old];
+
+    expect(filterVnSaveBackups(backups).map((backup) => backup.id)).toEqual(["b1", "b2"]);
+    expect(
+      filterVnSaveBackups(backups, { query: "  별빛 " }).map((backup) => backup.id),
+    ).toEqual(["b1"]);
+    expect(
+      filterVnSaveBackups(backups, {
+        maxAgeDays: 7,
+        now: 1_000_000 + 7 * 24 * 60 * 60 * 1000,
+      }).map((backup) => backup.id),
+    ).toEqual(["b1"]);
+    expect(filterVnSaveBackups(backups, { from: 500_000 }).map((backup) => backup.id)).toEqual([
+      "b1",
+    ]);
+    expect(filterVnSaveBackups(backups, { to: 500_000 }).map((backup) => backup.id)).toEqual([
+      "b2",
+    ]);
+    expect(filterVnSaveBackups(backups, { from: 0, to: 2_000_000 })).toHaveLength(2);
+    const filtered = filterVnSaveBackups(backups, { query: "별빛" });
+    expect(vnSaveBackupStatsFromBackups(filtered).count).toBe(1);
+    expect(vnSaveBackupStatsFromBackups(filtered).names[0]?.name).toBe("별빛 백업");
+  });
+
+  it("renames a backup and keeps its data", () => {
+    stubStorage();
+    const runtime = start(createDemoProject("2026-01-01T00:00:00.000Z"));
+    const save = snapshotVnSaveFromWorld(runtime.kernel.state);
+    const slot = saveVnSlot("p1", "원본", save);
+    const backup = createVnSaveBackup("p1", slot);
+
+    const renamed = renameVnSaveBackup("p1", backup.id, "  새 이름  ");
+    expect(renamed?.name).toBe("새 이름");
+    expect(renamed?.save).toEqual(backup.save);
+    expect(listVnSaveBackups("p1")[0]?.name).toBe("새 이름");
+    expect(vnSaveBackupStats("p1").names[0]?.name).toBe("새 이름");
+    expect(renameVnSaveBackup("p1", backup.id, "   ")).toBeNull();
+    expect(renameVnSaveBackup("p1", "missing", "이름")).toBeNull();
   });
 
   it("migrates the legacy single save into a slot", () => {

@@ -3,7 +3,28 @@ export interface SfxPreset {
   name: string;
   prompt: string;
   category: string;
+  tags?: string[];
   builtin?: boolean;
+}
+
+const MAX_TAGS = 8;
+const MAX_TAG_LENGTH = 20;
+
+export function normalizeSfxTags(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const tag = entry.trim().replace(/^#+/, "").slice(0, MAX_TAG_LENGTH);
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length >= MAX_TAGS) break;
+  }
+  return tags;
 }
 
 export const SFX_CATEGORIES = ["전체", "UI", "자연", "전투", "감정", "이동", "사용자"] as const;
@@ -28,8 +49,81 @@ const BUILTIN_CATEGORY_ICONS: Record<string, string> = {
   사용자: "⭐",
 };
 
+export const SFX_ICON_CHOICES = [
+  "🎛️",
+  "🖱️",
+  "🌿",
+  "⚔️",
+  "💗",
+  "👣",
+  "⭐",
+  "🎵",
+  "🔔",
+  "🎚️",
+  "🎶",
+  "📣",
+  "💥",
+  "✨",
+  "🌙",
+  "☀️",
+  "🔥",
+  "💧",
+  "❄️",
+  "⚡",
+  "🏹",
+  "🛡️",
+  "🎯",
+  "📦",
+] as const;
+
+const CATEGORY_ICONS_KEY = "aigm.sfx.category-icons.v1";
+
+export function loadSfxCategoryIcons(): Record<string, string> {
+  if (typeof localStorage === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(CATEGORY_ICONS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+    const icons: Record<string, string> = {};
+    for (const [category, icon] of Object.entries(parsed)) {
+      if (typeof icon === "string" && icon.trim()) {
+        icons[category.slice(0, 20)] = icon.trim().slice(0, 8);
+      }
+    }
+    return icons;
+  } catch {
+    return {};
+  }
+}
+
+function writeSfxCategoryIcons(icons: Record<string, string>): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(CATEGORY_ICONS_KEY, JSON.stringify(icons));
+  } catch {
+    // Ignore quota/private mode.
+  }
+}
+
+/** Saves a custom icon for a category; an empty icon restores the default. */
+export function saveSfxCategoryIcon(category: string, icon: string): void {
+  const key = category.trim().slice(0, 20);
+  if (!key) return;
+  const icons = loadSfxCategoryIcons();
+  const trimmed = icon.trim().slice(0, 8);
+  if (trimmed) icons[key] = trimmed;
+  else delete icons[key];
+  writeSfxCategoryIcons(icons);
+}
+
 /** Stable icon for a category chip. */
-export function categoryIcon(category: string): string {
+export function categoryIcon(
+  category: string,
+  overrides: Record<string, string> = loadSfxCategoryIcons(),
+): string {
+  const custom = overrides[category];
+  if (custom) return custom;
   const builtin = BUILTIN_CATEGORY_ICONS[category];
   if (builtin) return builtin;
   const icons = ["🎵", "🔔", "🎚️", "🎶", "📣"];
@@ -174,7 +268,11 @@ export function loadCustomSfxPresets(): SfxPreset[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter(isPreset)
-      .map((preset) => ({ ...preset, builtin: false }))
+      .map((preset) => ({
+        ...preset,
+        tags: normalizeSfxTags(preset.tags),
+        builtin: false,
+      }))
       .slice(0, MAX_CUSTOM);
   } catch {
     return [];
@@ -198,6 +296,7 @@ export function saveCustomSfxPreset(
   name: string,
   prompt: string,
   category = "사용자",
+  tags: unknown = [],
 ): SfxPreset | null {
   const trimmedName = name.trim().slice(0, 40);
   const trimmedPrompt = prompt.trim().slice(0, 200);
@@ -207,6 +306,7 @@ export function saveCustomSfxPreset(
     name: trimmedName,
     prompt: trimmedPrompt,
     category: category.trim().slice(0, 20) || "사용자",
+    tags: normalizeSfxTags(tags),
     builtin: false,
   };
   writeCustomSfxPresets([preset, ...loadCustomSfxPresets()]);
@@ -218,6 +318,7 @@ export function updateCustomSfxPreset(
   name: string,
   prompt: string,
   category?: string,
+  tags?: unknown,
 ): SfxPreset | null {
   const trimmedName = name.trim().slice(0, 40);
   const trimmedPrompt = prompt.trim().slice(0, 200);
@@ -231,6 +332,7 @@ export function updateCustomSfxPreset(
     name: trimmedName,
     prompt: trimmedPrompt,
     category: (category?.trim() || current.category || "사용자").slice(0, 20),
+    tags: tags === undefined ? normalizeSfxTags(current.tags) : normalizeSfxTags(tags),
     builtin: false,
   };
   presets[index] = updated;
@@ -240,6 +342,39 @@ export function updateCustomSfxPreset(
 
 export function deleteCustomSfxPreset(id: string): void {
   writeCustomSfxPresets(loadCustomSfxPresets().filter((preset) => preset.id !== id));
+}
+
+export type SfxTagUpdateMode = "add" | "remove" | "replace";
+
+/** Adds, removes or replaces tags on multiple custom presets at once. */
+export function updateCustomSfxPresetTags(
+  ids: readonly string[],
+  tags: unknown,
+  mode: SfxTagUpdateMode = "add",
+): number {
+  const idSet = new Set(ids);
+  if (idSet.size === 0) return 0;
+  const incoming = normalizeSfxTags(tags);
+  if (mode !== "replace" && incoming.length === 0) return 0;
+  const removeKeys = new Set(incoming.map((tag) => tag.toLowerCase()));
+  let changed = 0;
+  const next = loadCustomSfxPresets().map((preset) => {
+    if (!idSet.has(preset.id)) return preset;
+    const current = normalizeSfxTags(preset.tags);
+    let nextTags: string[];
+    if (mode === "replace") {
+      nextTags = incoming;
+    } else if (mode === "remove") {
+      nextTags = current.filter((tag) => !removeKeys.has(tag.toLowerCase()));
+    } else {
+      nextTags = normalizeSfxTags([...current, ...incoming]);
+    }
+    if (JSON.stringify(current) === JSON.stringify(nextTags)) return preset;
+    changed += 1;
+    return { ...preset, tags: nextTags };
+  });
+  if (changed > 0) writeCustomSfxPresets(next);
+  return changed;
 }
 
 export function clearCustomSfxPresets(): void {
@@ -266,6 +401,7 @@ export function createSfxPresetLibrary(presets: readonly SfxPreset[]): SfxPreset
         name: preset.name,
         prompt: preset.prompt,
         category: preset.category.trim().slice(0, 20) || "사용자",
+        tags: normalizeSfxTags(preset.tags),
         builtin: false,
       }))
       .slice(0, MAX_CUSTOM),
@@ -289,6 +425,7 @@ export function parseSfxPresetLibrary(raw: unknown): SfxPreset[] | null {
       name: preset.name.trim().slice(0, 40),
       prompt: preset.prompt.trim().slice(0, 200),
       category: preset.category.trim().slice(0, 20) || "사용자",
+      tags: normalizeSfxTags(preset.tags),
       builtin: false,
     }))
     .filter((preset) => preset.name && preset.prompt)

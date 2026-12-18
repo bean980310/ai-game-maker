@@ -42,6 +42,14 @@ import { exportDeckBundle, exportDeckPreset, importDeckPresets } from "../lib/de
 import { exportTcgMatch, importTcgMatch } from "../lib/matchSharing";
 import { playReactionSound } from "../lib/reactionSound";
 import {
+  allReactionSets,
+  deleteCustomReactionSet,
+  loadReactionSetId,
+  reactionSetFor,
+  saveCustomReactionSet,
+  saveReactionSetId,
+} from "../lib/reactionSets";
+import {
   createOnlineRoom,
   joinOnlineRoom,
   pollOnlineEvents,
@@ -106,8 +114,25 @@ export function TcgPanel({
       return true;
     }
   });
+  const [reactionVolume, setReactionVolume] = useState(() => {
+    try {
+      const stored = localStorage.getItem("aigm.tcg.reaction-volume.v1");
+      if (stored === null) return 0.6;
+      const raw = Number(stored);
+      return Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw : 0.6;
+    } catch {
+      return 0.6;
+    }
+  });
+  const [reactionSets, setReactionSets] = useState(() => allReactionSets());
+  const [reactionSetId, setReactionSetId] = useState(() => loadReactionSetId());
+  const [customSetName, setCustomSetName] = useState("");
+  const [customSetEmojis, setCustomSetEmojis] = useState("");
+  const [reactionSetMessage, setReactionSetMessage] = useState<string | null>(null);
+  const reactionSet = reactionSetFor(reactionSetId, reactionSets);
   const reactionIdRef = useRef(0);
   const reactionSoundRef = useRef(reactionSoundEnabled);
+  const reactionVolumeRef = useRef(reactionVolume);
   const onlineRef = useRef<OnlineRoom | null>(null);
   const onlineSinceRef = useRef(0);
   const applyOnlineEventRef = useRef<(event: Record<string, unknown>) => void>(() => {});
@@ -597,7 +622,7 @@ export function TcgPanel({
               typeof entry.event["emoji"] === "string" ? entry.event["emoji"].slice(0, 8) : "";
             if (emoji) {
               setReactions((current) => [...current.slice(-19), { name, emoji, at: entry.at }]);
-              if (reactionSoundRef.current) playReactionSound(emoji);
+              if (reactionSoundRef.current) playReactionSound(emoji, reactionVolumeRef.current);
               const id = (reactionIdRef.current += 1);
               setFloatingReactions((current) => [
                 ...current.slice(-9),
@@ -925,6 +950,10 @@ export function TcgPanel({
   }, [reactionSoundEnabled]);
 
   useEffect(() => {
+    reactionVolumeRef.current = reactionVolume;
+  }, [reactionVolume]);
+
+  useEffect(() => {
     if (!view || view.status !== "ended" || recordedMatchRef.current) return;
     if (onlineRef.current?.player === "spectator") return;
     recordedMatchRef.current = true;
@@ -1234,6 +1263,99 @@ export function TcgPanel({
             />
             리액션 사운드
           </label>
+          <label className="tcg-toggle tcg-reaction-volume">
+            <span>리액션 볼륨</span>
+            <input
+              type="range"
+              aria-label="리액션 볼륨"
+              min={0}
+              max={1}
+              step={0.05}
+              value={reactionVolume}
+              disabled={!reactionSoundEnabled}
+              onChange={(event) => {
+                const volume = Number(event.target.value);
+                setReactionVolume(volume);
+                try {
+                  localStorage.setItem("aigm.tcg.reaction-volume.v1", String(volume));
+                } catch {
+                  // Ignore quota/private mode.
+                }
+              }}
+            />
+            <span>{Math.round(reactionVolume * 100)}%</span>
+          </label>
+          <label className="tcg-toggle">
+            <span>리액션 이모지 세트</span>
+            <select
+              className="select-input"
+              aria-label="리액션 이모지 세트"
+              value={reactionSetId}
+              onChange={(event) => {
+                const id = event.target.value;
+                setReactionSetId(id);
+                saveReactionSetId(id);
+              }}
+            >
+              {reactionSets.map((set) => (
+                <option key={set.id} value={set.id}>
+                  {set.name}
+                </option>
+              ))}
+            </select>
+            <span className="card-note" aria-hidden="true">
+              {reactionSet.emojis.join(" ")}
+            </span>
+          </label>
+          <div className="campaign-add">
+            <input
+              className="text-input"
+              aria-label="사용자 세트 이름"
+              placeholder="세트 이름"
+              value={customSetName}
+              onChange={(event) => setCustomSetName(event.target.value)}
+            />
+            <input
+              className="text-input"
+              aria-label="사용자 세트 이모지"
+              placeholder="예: 🐱 🐶 🐼"
+              value={customSetEmojis}
+              onChange={(event) => setCustomSetEmojis(event.target.value)}
+            />
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={!customSetName.trim() || !customSetEmojis.trim()}
+              onClick={() => {
+                const created = saveCustomReactionSet(customSetName, customSetEmojis);
+                if (!created) return;
+                setReactionSets(allReactionSets());
+                setReactionSetId(created.id);
+                saveReactionSetId(created.id);
+                setCustomSetName("");
+                setCustomSetEmojis("");
+                setReactionSetMessage(`세트 저장됨 · ${created.name}`);
+              }}
+            >
+              세트 저장
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={reactionSet.builtin === true}
+              onClick={() => {
+                deleteCustomReactionSet(reactionSet.id);
+                const nextSets = allReactionSets();
+                setReactionSets(nextSets);
+                setReactionSetId("classic");
+                saveReactionSetId("classic");
+                setReactionSetMessage(`세트 삭제됨 · ${reactionSet.name}`);
+              }}
+            >
+              세트 삭제
+            </button>
+          </div>
+          {reactionSetMessage && <p className="card-note">{reactionSetMessage}</p>}
           {onlineMessage && <p className="card-note">{onlineMessage}</p>}
           {online && (
             <div className="online-chat">
@@ -1261,7 +1383,7 @@ export function TcgPanel({
                 </button>
               </div>
               <div className="online-reactions">
-                {["👍", "👏", "😮", "🔥", "😂"].map((emoji) => (
+                {reactionSet.emojis.map((emoji) => (
                   <button
                     key={emoji}
                     type="button"
