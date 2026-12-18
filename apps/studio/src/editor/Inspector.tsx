@@ -6,6 +6,7 @@ import { fetchAssetPreview, isAssetResult } from "../lib/jobs";
 import {
   SFX_CATEGORIES,
   SFX_ICON_CHOICES,
+  SFX_TAG_SUGGESTIONS,
   allSfxPresets,
   categoryColor,
   categoryIcon,
@@ -737,6 +738,9 @@ function NodeInspector({
   const sfxTags = [...new Set(sfxPresets.flatMap((preset) => preset.tags ?? []))].sort(
     (left, right) => left.localeCompare(right),
   );
+  const sfxTagSuggestions = [...new Set([...SFX_TAG_SUGGESTIONS, ...sfxTags])].sort(
+    (left, right) => left.localeCompare(right),
+  );
   const visibleSfxPresets = sfxPresets
     .filter((preset) => sfxCategory === "전체" || preset.category === sfxCategory)
     .filter((preset) => sfxTag === "전체" || (preset.tags ?? []).includes(sfxTag))
@@ -900,6 +904,7 @@ function NodeInspector({
                 className="text-input"
                 aria-label="프리셋 태그"
                 placeholder="태그, 태그"
+                list="sfx-tag-suggestions"
                 value={editingTags}
                 onChange={(event) => setEditingTags(event.target.value)}
               />
@@ -977,6 +982,11 @@ function NodeInspector({
                 가져오기
               </button>
             </div>
+            <datalist id="sfx-tag-suggestions">
+              {sfxTagSuggestions.map((tag) => (
+                <option key={tag} value={tag} />
+              ))}
+            </datalist>
             {sfxMessage && <p className="card-note">{sfxMessage}</p>}
             {sfxPresets.some((preset) => !preset.builtin) && (
               <div className="sfx-bulk-tags">
@@ -1008,6 +1018,7 @@ function NodeInspector({
                     className="text-input"
                     aria-label="일괄 태그"
                     placeholder="태그, 태그"
+                    list="sfx-tag-suggestions"
                     value={bulkTags}
                     onChange={(event) => setBulkTags(event.target.value)}
                   />

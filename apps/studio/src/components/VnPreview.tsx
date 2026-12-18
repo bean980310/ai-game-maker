@@ -479,6 +479,10 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
     backupPeriod !== "all" ||
     backupFromDate.length > 0 ||
     backupToDate.length > 0;
+  const backupDateError =
+    backupFromDate && backupToDate && backupFromDate > backupToDate
+      ? "시작일이 종료일보다 늦습니다."
+      : null;
 
   return (
     <div className="vn-preview">
@@ -739,6 +743,11 @@ export function VnPreview({ project, projectRoot, runToken, onUpdate }: VnPrevie
                     </button>
                   )}
                 </div>
+                {backupDateError && (
+                  <p className="generation-error" role="alert">
+                    {backupDateError}
+                  </p>
+                )}
                 {backups.length > 0 && (
                   <p className="card-note">
                     {backupStats.count}

@@ -10,6 +10,8 @@ export interface SfxPreset {
 const MAX_TAGS = 8;
 const MAX_TAG_LENGTH = 20;
 
+export const SFX_TAG_SUGGESTIONS = ["전투", "자연", "UI", "감정", "이동", "보스", "공용"];
+
 export function normalizeSfxTags(value: unknown): string[] {
   const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
   const seen = new Set<string>();

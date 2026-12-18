@@ -48,6 +48,7 @@ import {
   reactionSetFor,
   saveCustomReactionSet,
   saveReactionSetId,
+  updateCustomReactionSet,
 } from "../lib/reactionSets";
 import {
   createOnlineRoom,
@@ -128,6 +129,7 @@ export function TcgPanel({
   const [reactionSetId, setReactionSetId] = useState(() => loadReactionSetId());
   const [customSetName, setCustomSetName] = useState("");
   const [customSetEmojis, setCustomSetEmojis] = useState("");
+  const [editingCustomSetId, setEditingCustomSetId] = useState<string | null>(null);
   const [reactionSetMessage, setReactionSetMessage] = useState<string | null>(null);
   const reactionSet = reactionSetFor(reactionSetId, reactionSets);
   const reactionIdRef = useRef(0);
@@ -1295,6 +1297,7 @@ export function TcgPanel({
                 const id = event.target.value;
                 setReactionSetId(id);
                 saveReactionSetId(id);
+                setEditingCustomSetId(null);
               }}
             >
               {reactionSets.map((set) => (
@@ -1327,17 +1330,35 @@ export function TcgPanel({
               className="ghost-button"
               disabled={!customSetName.trim() || !customSetEmojis.trim()}
               onClick={() => {
-                const created = saveCustomReactionSet(customSetName, customSetEmojis);
-                if (!created) return;
+                const saved = editingCustomSetId
+                  ? updateCustomReactionSet(editingCustomSetId, customSetName, customSetEmojis)
+                  : saveCustomReactionSet(customSetName, customSetEmojis);
+                if (!saved) return;
                 setReactionSets(allReactionSets());
-                setReactionSetId(created.id);
-                saveReactionSetId(created.id);
+                setReactionSetId(saved.id);
+                saveReactionSetId(saved.id);
                 setCustomSetName("");
                 setCustomSetEmojis("");
-                setReactionSetMessage(`세트 저장됨 · ${created.name}`);
+                setEditingCustomSetId(null);
+                setReactionSetMessage(
+                  `${editingCustomSetId ? "세트 수정됨" : "세트 저장됨"} · ${saved.name}`,
+                );
               }}
             >
-              세트 저장
+              {editingCustomSetId ? "세트 수정" : "세트 저장"}
+            </button>
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={reactionSet.builtin === true}
+              onClick={() => {
+                setEditingCustomSetId(reactionSet.id);
+                setCustomSetName(reactionSet.name);
+                setCustomSetEmojis(reactionSet.emojis.join(" "));
+                setReactionSetMessage(null);
+              }}
+            >
+              세트 편집
             </button>
             <button
               type="button"
@@ -1349,6 +1370,11 @@ export function TcgPanel({
                 setReactionSets(nextSets);
                 setReactionSetId("classic");
                 saveReactionSetId("classic");
+                if (editingCustomSetId === reactionSet.id) {
+                  setEditingCustomSetId(null);
+                  setCustomSetName("");
+                  setCustomSetEmojis("");
+                }
                 setReactionSetMessage(`세트 삭제됨 · ${reactionSet.name}`);
               }}
             >

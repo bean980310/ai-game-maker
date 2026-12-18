@@ -90,6 +90,24 @@ export function saveCustomReactionSet(name: string, emojis: unknown): ReactionSe
   return set;
 }
 
+export function updateCustomReactionSet(
+  id: string,
+  name: string,
+  emojis: unknown,
+): ReactionSet | null {
+  const trimmedName = name.trim().slice(0, 20);
+  const normalized = normalizeReactionEmojis(emojis);
+  if (!trimmedName || normalized.length === 0) return null;
+  const sets = loadCustomReactionSets();
+  const index = sets.findIndex((set) => set.id === id);
+  const current = sets[index];
+  if (!current) return null;
+  const updated: ReactionSet = { ...current, name: trimmedName, emojis: normalized };
+  sets[index] = updated;
+  writeCustomReactionSets(sets);
+  return updated;
+}
+
 export function deleteCustomReactionSet(id: string): void {
   writeCustomReactionSets(loadCustomReactionSets().filter((set) => set.id !== id));
 }

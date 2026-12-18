@@ -4,7 +4,7 @@ AI로 시나리오·일러스트·보이스·오디오를 생성해 비주얼 �
 데스크탑 게임 제작 도구. **장르 중립 커널 + 장르 킷 + 에셋 파운드리** 구조를 목표로
 합니다.
 
-현재 단계: **Production Beta · Sprint 32 + TCG/VN 완성 — 제작 도구 마무리**
+현재 단계: **Production Beta · Sprint 33 + TCG/VN 완성 — 제작 도구 마무리**
 
 ## 구성
 
@@ -762,6 +762,17 @@ pnpm test:e2e
 - 테스트: engine 13 · schema 7 · project 43 · kit-vn 26 · kit-tcg 39 · kit-trpg 11 ·
   kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
 
+## Production Beta · Sprint 33 (편집 & 안내)
+
+- **TCG 사용자 세트 편집**: 선택한 사용자 리액션 세트의 이름/이모지를 입력란에 불러와
+  수정합니다. 수정 후에도 선택 상태와 `localStorage` 저장이 유지됩니다.
+- **VN 백업 날짜 오류 안내**: 시작일이 종료일보다 늦으면 필터 영역에 오류 메시지를
+  표시합니다.
+- **SFX 태그 자동완성**: 프리셋 태그/일괄 태그 입력에 추천 태그(`전투/자연/UI/감정/
+  이동/보스/공용`)와 기존 사용자 태그를 `datalist` 자동완성으로 제공합니다.
+- 테스트: engine 13 · schema 7 · project 43 · kit-vn 26 · kit-tcg 39 · kit-trpg 11 ·
+  kit-rpg 23 · extensions 6 · python 33 · rust 46 (+3 integration) · e2e 27
+
 ## TCG 완성 (Production Beta)
 
 TCG 킷을 카드 정의부터 매치·밸런스 도구까지 마무리했습니다.
@@ -1271,6 +1282,13 @@ Production Beta Sprint 32:
 - [x] SFX 태그 일괄 추가/제거/비우기
 - [x] 테스트: kit-vn 날짜 범위 단위 테스트 + E2E 검증
 
+Production Beta Sprint 33:
+
+- [x] TCG 사용자 리액션 세트 이름/이모지 편집
+- [x] VN 백업 날짜 범위 오류 안내
+- [x] SFX 태그 자동완성 (`datalist` 추천 + 사용자 태그)
+- [x] 테스트: E2E 세트 편집/날짜 오류/자동완성 검증
+
 Production Beta · TCG/VN 완성:
 
 - [x] TCG 유닛/주문, 도발/돌진, 주문 효과, 덱 합법성·덱 코드, 카드 편집 도구
@@ -1282,4 +1300,4 @@ Production Beta · TCG/VN 완성:
 - 서명 identity가 없는 환경에서는 ad-hoc으로 빌드됩니다. Apple Development 인증서를 설치하면 `pnpm build:app`이 자동 서명하고, 공개 배포에는 Developer ID Application + 노타리제이션이 필요합니다.
 - 자동 업데이트는 공개 GitHub Releases의 `latest.json`을 사용합니다. 저장소 owner를 설정하고
   릴리스 서명 키를 GitHub secrets에 등록해야 동작합니다.
-- 다음: Sprint 33 — TCG 사용자 세트 편집, VN 백업 날짜 오류 안내, SFX 태그 자동완성.
+- 다음: Sprint 34 — TCG 사용자 세트 공유, VN 백업 날짜 프리셋 저장, SFX 태그 추천 클릭 입력.

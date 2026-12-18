@@ -158,6 +158,13 @@ test.describe("TCG online", () => {
     await page.getByRole("button", { name: "세트 저장", exact: true }).click();
     await expect(page.locator(".online-panel")).toContainText("🐱 🐶 🐼");
     await expect(page.locator(".online-panel")).toContainText("세트 저장됨 · 동물");
+    await page.getByRole("button", { name: "세트 편집", exact: true }).click();
+    await expect(page.getByLabel("사용자 세트 이름")).toHaveValue("동물");
+    await page.getByLabel("사용자 세트 이름").fill("동물원");
+    await page.getByLabel("사용자 세트 이모지").fill("🐯 🦁");
+    await page.getByRole("button", { name: "세트 수정", exact: true }).click();
+    await expect(page.locator(".online-panel")).toContainText("🐯 🦁");
+    await expect(page.locator(".online-panel")).toContainText("세트 수정됨 · 동물원");
     await page.getByRole("button", { name: "세트 삭제", exact: true }).click();
     await expect(page.locator(".online-panel")).toContainText("👍 👏 😮 🔥 😂");
   });
@@ -402,6 +409,8 @@ test.describe("VN story tools", () => {
     await page.goto("/");
     await page.locator(".story-table tbody tr").first().click();
     await expect(page.locator(".inspector")).toContainText("SFX");
+    await expect(page.getByLabel("프리셋 태그")).toHaveAttribute("list", "sfx-tag-suggestions");
+    await expect(page.locator("#sfx-tag-suggestions option[value='공용']")).toHaveCount(1);
 
     await expect(page.getByLabel("SFX 정렬")).toHaveValue("name");
     await page.getByLabel("SFX 정렬").selectOption("category");
@@ -417,6 +426,7 @@ test.describe("VN story tools", () => {
     await page.getByLabel("카테고리 아이콘").selectOption("🔥");
     await expect(page.locator(".sfx-category-chip", { hasText: "테스트" })).toContainText("🔥");
     await expect(page.locator(".sfx-tag-chips")).toContainText("#보스");
+    await expect(page.locator("#sfx-tag-suggestions option[value='보스']")).toHaveCount(1);
     await page.locator(".sfx-tag-chips").getByRole("button", { name: "#보스" }).click();
     await expect(page.locator(".sfx-preset-grid")).toContainText("테스트 효과");
     await page.locator(".sfx-tag-chips").getByRole("button", { name: "전체 태그" }).click();
@@ -526,6 +536,10 @@ test.describe("VN story tools", () => {
     await page.getByLabel("백업 종료일").fill("2000-01-01");
     await expect(page.locator(".vn-save-backups")).toContainText(
       "조건에 맞는 백업이 없습니다.",
+    );
+    await page.getByLabel("백업 시작일").fill("2099-01-01");
+    await expect(page.locator(".vn-save-backups")).toContainText(
+      "시작일이 종료일보다 늦습니다.",
     );
     await page
       .locator(".vn-save-backups")
